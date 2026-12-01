@@ -65,7 +65,7 @@ bootPage('assessment', async ctx => {
 /* 無法處理（原型 blocked） */
 function blocked(R, c){
   const cs = R.consentState(c);
-  const why = cs === '已撤回' ? `家屬已於 ${esc(c.consent.withdrawnAt || '')} 撤回資料授權` : c.archived ? '案件已封存' : c.closed ? '案件已結案' : cs === '未簽署' ? '家屬尚未完成資料授權' : '案件尚未確認';
+  const why = cs === '已撤回' ? `申請人已於 ${esc(c.consent.withdrawnAt || '')} 撤回資料授權` : c.archived ? '案件已封存' : c.closed ? '案件已結案' : cs === '未簽署' ? '申請人尚未完成資料授權' : '案件尚未確認';
   return `${backLink(homeUrl(), '回到工作清單')}<div class="card hero bad stack"><h1>無法處理這份資料</h1><p>${why}，系統已停止依原授權進行新的資料存取與處理。既有資料依結案與保存規則處理。</p></div>`;
 }
 const needPill = (R, it) => pill(R.needText(it), R.notApplicable(it) ? 'mute' : R.condPending(it) ? 'warn' : NEED_TONE[R.needOf(it)]);
@@ -87,14 +87,14 @@ function habitSubLabel(c, rev){
 /* 習慣卡初審（原型 habitReviewBox） */
 function habitReviewBox(R, c){
   const st = R.habitState(c);
-  if (st === '尚未提交') return `<div class="notice warn small" id="habitReview"><strong>生活與照護習慣卡：</strong>${pill('家屬尚未正式提交', 'warn')}　這是第一階段必要資料；家屬提交後會出現在您的必要待辦。</div>`;
+  if (st === '尚未提交') return `<div class="notice warn small" id="habitReview"><strong>生活與照護習慣卡：</strong>${pill('申請人尚未正式提交', 'warn')}　這是第一階段必要資料；申請人提交後會出現在您的必要待辦。</div>`;
   const hr = c.habitReview || {}, can = c.nurseId === ME.id && R.canProcess(c);
   const diff = R.cardDiffs(c), ch = R.habitChanges(c), last = (hr.hist || []).slice(-1)[0];
   const lastRead = (hr.hist || []).filter(h => h.state === '護理已閱').slice(-1)[0];
-  return `<div class="notice ${HR_TONE[st] === 'ok' ? 'ok' : 'info'} small stack" id="habitReview"><div><strong>習慣卡初審：</strong>${pill(st, HR_TONE[st])}${hr.done ? `　最近一次審核完成：${esc(R.accName(hr.done.by))}，${esc(hr.done.at)}（${habitSubLabel(c, hr.done.rev)}）` : ''}${hr.rev != null && R.habitVer(c) > hr.rev ? `<br><strong>家屬已重新提交習慣卡</strong>（${esc((R.habitSub(c) || {}).at || '')}），請重新查看。` : ''}${hr.state === '有疑義' && last ? `<br>疑義：${esc(last.note)}（${esc(R.accName(last.by))}，${esc(last.at)}）` : ''}${lastRead ? `<br><span class="muted">護理已閱（閱讀紀錄）：${esc(R.accName(lastRead.by))}，${esc(lastRead.at)}</span>` : ''}</div>
+  return `<div class="notice ${HR_TONE[st] === 'ok' ? 'ok' : 'info'} small stack" id="habitReview"><div><strong>習慣卡初審：</strong>${pill(st, HR_TONE[st])}${hr.done ? `　最近一次審核完成：${esc(R.accName(hr.done.by))}，${esc(hr.done.at)}（${habitSubLabel(c, hr.done.rev)}）` : ''}${hr.rev != null && R.habitVer(c) > hr.rev ? `<br><strong>申請人已重新提交習慣卡</strong>（${esc((R.habitSub(c) || {}).at || '')}），請重新查看。` : ''}${hr.state === '有疑義' && last ? `<br>疑義：${esc(last.note)}（${esc(R.accName(last.by))}，${esc(last.at)}）` : ''}${lastRead ? `<br><span class="muted">護理已閱（閱讀紀錄）：${esc(R.accName(lastRead.by))}，${esc(lastRead.at)}</span>` : ''}</div>
     ${ch.fam.length || ch.med.length ? `<div id="hrChanged"><strong>審核完成後有變更，只需要重新確認這些項目：</strong><ul style="margin:4px 0 0 18px">${ch.fam.concat(ch.med).map(x => `<li>${esc(x.label)}：「${esc(x.before || '（空白）')}」→「${esc(x.after || '（空白）')}」</li>`).join('')}</ul></div>` : ''}
     ${diff.length ? `<div id="hrDiffs"><strong>與已確認醫療資料不一致（已確認資料不會被覆蓋）：</strong>${diff.map((x, n) => `<div style="margin-top:4px">${esc(x.label)}：家屬「${esc(x.fam)}」／已確認「${esc(x.conf)}」${can ? `<label class="f">處理說明（審核完成前必填）<input type="text" id="hrRes-${n}" placeholder="例：已電話確認，以醫院資料為準" value="${esc(((hr.done && hr.done.diffRes) || []).find(r => r.k === x.k && r.fam === x.fam)?.res || '')}"></label>` : ''}</div>`).join('')}</div>` : ''}
-    <span class="muted">第一階段必要資料：家屬正式提交、護理初審完成後，才算必要資料審核完成，才能開始收治評估。初審完成不會開放摘要卡；照服員只能在摘要卡最終審核開放後看到。</span>
+    <span class="muted">第一階段必要資料：申請人正式提交、護理初審完成後，才算必要資料審核完成，才能開始收治評估。初審完成不會開放摘要卡；照顧服務員只能在摘要卡最終審核開放後看到。</span>
     ${can ? `<label class="f">說明<span class="hint">標示有疑義時必填；審核完成可填備註</span><input type="text" id="hrNote"></label><div class="err" id="hrErr" role="alert"></div>
     <div class="row">${st !== '審核完成' ? '<button type="button" class="btn sm primary" data-hr="審核完成">確認習慣卡審核完成</button>' : ''}<button type="button" class="btn sm" data-hr="有疑義">標示有疑義／待確認</button><button type="button" class="btn sm" data-hr="護理已閱">護理已閱（只記錄閱讀）</button></div>` : ''}</div>`;
 }
@@ -102,13 +102,13 @@ function habitReviewBox(R, c){
 function nurseNeedCard(R, c){
   const its = R.caseItems(c.id).filter(R.nurseCond);
   if (!its.length) return '';
-  if (!R.canProcess(c)) return '<div class="card" id="needCard"><h2>照護文件需求確認</h2><p class="muted small">家屬完成資料授權後才能判斷。</p></div>';
+  if (!R.canProcess(c)) return '<div class="card" id="needCard"><h2>照護文件需求確認</h2><p class="muted small">申請人完成資料授權後才能判斷。</p></div>';
   const hb = R.habitOf(c), hl = R.habitLines(c);
   const ref = [hb.famHealth ? '家屬所知健康狀況：' + hb.famHealth : '', hl.adl ? '日常活動：' + hl.adl : '', (hb.recent || []).length ? '近期狀況：' + [].concat(hb.recent).join('、') + (hb.recentNote ? '（' + hb.recentNote + '）' : '') : ''].filter(Boolean);
   const conf = [['管路', R.confirmedField(c, 'tube')], ['傷口', R.confirmedField(c, 'wound')], ['吞嚥', R.confirmedField(c, 'swallow')]].filter(([, v]) => v);
   const ups = R.caseItems(c.id).filter(i => ['C', 'D'].includes(R.catOf(i)) && R.cur(i) && R.cur(i).file).map(i => i.name);
-  return `<div class="card stack" id="needCard"><h2>照護文件需求確認</h2><p class="small muted">判斷是否需要請家屬提供這些照護資料。不用等文件齊全；資訊不足時請保留「尚待確認」。這不是收治評估。</p>
-    <div class="notice info small"><strong>可參考的資料</strong>${ref.length ? '<br>' + ref.map(esc).join('<br>') : '<br>家屬尚未在習慣卡填寫健康與日常狀況'}${conf.length ? '<br>已確認的醫療資料：' + conf.map(([k, v]) => `${k}「${esc(v)}」`).join('、') : ''}<br>已上傳的醫療與照護文件：${ups.length ? esc(ups.join('、')) : '尚無'}</div>
+  return `<div class="card stack" id="needCard"><h2>照護文件需求確認</h2><p class="small muted">判斷是否需要請申請人提供這些照護資料。不用等文件齊全；資訊不足時請保留「尚待確認」。這不是收治評估。</p>
+    <div class="notice info small"><strong>可參考的資料</strong>${ref.length ? '<br>' + ref.map(esc).join('<br>') : '<br>申請人尚未在習慣卡填寫健康與日常狀況'}${conf.length ? '<br>已確認的醫療資料：' + conf.map(([k, v]) => `${k}「${esc(v)}」`).join('、') : ''}<br>已上傳的醫療與照護文件：${ups.length ? esc(ups.join('、')) : '尚無'}</div>
     <div class="tbl-wrap"><table><tbody>${its.map(i => `<tr data-need-row="${esc(i.dbId)}"><th scope="row">${esc(i.name)}<br><span class="small muted">${esc(forNurse(i.cond || ''))}</span></th><td>${needPill(R, i)}${i.needSetBy ? `<br><span class="small muted">${esc(R.accName(i.needSetBy))}，${esc(i.needSetAt || '')}${i.needNote ? '：' + esc(i.needNote) : ''}</span>` : ''}${(i.needHist || []).length ? `<details class="small"><summary>修改歷程（${i.needHist.length}）</summary>${i.needHist.map(h => `<div>${esc(h.at)} ${esc(R.accName(h.by))}：${esc(h.from)} → ${esc(h.to)}${h.note ? '（' + esc(h.note) + '）' : ''}</div>`).join('')}</details>` : ''}<br><span class="small">文件：${P(R.status(i, c))}</span>${R.needAskOpen(i) ? `<div class="notice warn small">行政請您重新判斷（${esc(R.accName(i.needAsk.by))}，${esc(i.needAsk.at)}）：${esc(i.needAsk.note)}</div>` : ''}</td><td>${c.closed ? '' : `<button type="button" class="btn sm ${R.condPending(i) ? 'primary' : ''}" data-need="${esc(i.dbId)}">${R.condPending(i) ? '判斷' : '修改判斷'}</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 /* 診斷清單（原型 dxCard） */
@@ -151,8 +151,8 @@ function residentPage({ main, R, c }){
   </div>
   <div class="grid2">
     <div class="stack"><div class="card" id="sec-med"><h2>已確認的資料</h2><table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '家屬已正式提交生活與照護習慣卡' : '家屬尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>
-      <div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${esc(x.name)}（${esc(x.rel)}）<span class="mono">${esc(x.phone)}</span></p>`).join('') || '<p class="muted">家屬尚未填寫</p>'}<p class="small muted">緊急送醫同意：${c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div></div>
+      <div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '申請人已正式提交生活與照護習慣卡' : '申請人尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>
+      <div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${esc(x.name)}（${esc(x.rel)}）<span class="mono">${esc(x.phone)}</span></p>`).join('') || '<p class="muted">申請人尚未填寫</p>'}<p class="small muted">緊急送醫同意：${c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div></div>
     <div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i)); return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${needPill(R, i)}</td><td>${P(R.status(i, c))}</td><td>${R.cur(i) ? `<a class="btn sm" href="${docUrl(i)}">看文件</a>` : ''}${canSupp(R, i, c) ? ` <a class="btn sm" href="assessment.html?view=supp&case=${c.id}&item=${i.dbId}">護理補充評估</a>` : ''}</td></tr>`).join('') : ''; }).join('')}</tbody></table></div><p class="small muted">身分證件、契約與費用文件由行政處理，不在這裡顯示。</p></div>
     ${cardBox}</div>
   </div><div style="margin-top:14px">${timelineCard(R, c)}</div>`;
@@ -179,9 +179,9 @@ function bindResident(main, R, c){
   main.querySelectorAll('[data-need]').forEach(b => b.addEventListener('click', () => {
     const it = Object.values(R.caseItems(c.id)).find(i => i.dbId === b.dataset.need);
     const curVal = it.condMet === true ? 'yes' : it.condMet === false ? 'no' : '';
-    const opts = [['yes', '本案需要', forNurse('住民符合條件：' + (it.cond || '—'))], ['no', '本案不需要', forNurse('住民不符合條件，家屬端顯示「本案不需繳交」')], ['null', '尚待確認', '資訊還不足以判斷；文件不算齊全，也不會列為家屬缺件']];
+    const opts = [['yes', '本案需要', forNurse('住民符合條件：' + (it.cond || '—'))], ['no', '本案不需要', forNurse('住民不符合條件，申請人端顯示「本案不需繳交」')], ['null', '尚待確認', '資訊還不足以判斷；文件不算齊全，也不會列為申請人缺件']];
     modal({ title: `是否需要：${it.name}`, ok: '儲存',
-      body: `<p class="small">條件：${esc(forNurse(it.cond || '依住民狀況'))}<br>目前：${needPill(R, it)}　狀態：${P(R.status(it, c))}</p>${R.condPending(it) ? '<p class="small notice warn">這份文件<strong>尚未確認</strong>是否需要，請依個案狀況選擇。</p>' : ''}${R.cur(it) ? '<p class="small muted">已上傳的檔案與審核紀錄都會保留。</p>' : ''}<fieldset data-req><legend>判斷結果</legend>${opts.map(([v, t, h]) => `<label class="choice"><input type="radio" name="needSel" value="${v}" ${v === curVal ? 'checked' : ''}><span><strong>${esc(t)}</strong><br><span class="small muted">${esc(h)}</span></span></label>`).join('')}</fieldset><label class="f">判斷依據／備註（選「本案不需要」時必填）<input type="text" id="needNote" placeholder="例：出院摘要記載有鼻胃管"></label><p class="small muted">可參考家屬提供的狀況、已上傳的病歷摘要與醫療資料、其他機構的護理紀錄或入住前評估。這只是決定要不要請家屬提供文件，不是收治評估。</p>`,
+      body: `<p class="small">條件：${esc(forNurse(it.cond || '依住民狀況'))}<br>目前：${needPill(R, it)}　狀態：${P(R.status(it, c))}</p>${R.condPending(it) ? '<p class="small notice warn">這份文件<strong>尚未確認</strong>是否需要，請依個案狀況選擇。</p>' : ''}${R.cur(it) ? '<p class="small muted">已上傳的檔案與審核紀錄都會保留。</p>' : ''}<fieldset data-req><legend>判斷結果</legend>${opts.map(([v, t, h]) => `<label class="choice"><input type="radio" name="needSel" value="${v}" ${v === curVal ? 'checked' : ''}><span><strong>${esc(t)}</strong><br><span class="small muted">${esc(h)}</span></span></label>`).join('')}</fieldset><label class="f">判斷依據／備註（選「本案不需要」時必填）<input type="text" id="needNote" placeholder="例：出院摘要記載有鼻胃管"></label><p class="small muted">可參考家屬提供的狀況、已上傳的病歷摘要與醫療資料、其他機構的護理紀錄或入住前評估。這只是決定要不要請申請人提供文件，不是收治評估。</p>`,
       onOk: async host => {
         const sel = host.querySelector('input[name=needSel]:checked')?.value, note = host.querySelector('#needNote').value.trim();
         if (!sel) return '請選擇本案需要、本案不需要或尚待確認';
@@ -403,7 +403,7 @@ async function reviewPage(ctx){
         <div class="err" id="fe-${idx}"></div></div>`).join('')}
       <div class="card row between"><span class="small" id="draftState"></span><button type="button" class="btn sm" data-act="draft-save">儲存草稿</button></div>
       <button type="button" class="btn primary big" data-act="review-done" ${left ? 'disabled' : ''}>完成核對</button>
-      <button type="button" class="btn danger" data-act="review-return">文件有問題，退回請家屬補件</button>
+      <button type="button" class="btn danger" data-act="review-return">文件有問題，退回請申請人補件</button>
     </div></div>`;
     showDraftState(main);
     hydrate(main, it);
@@ -481,12 +481,12 @@ async function reviewAct(ctx, b){
     case 'draft-save': { const r = await saveDraft(ctx); toast(r.ok ? (r.changedDuringSave ? '儲存期間內容又有變更，最新的修改尚未儲存' : '草稿已儲存') : '儲存失敗，內容尚未保存（' + r.reason + '）'); return; }
     case 'review-done': return reviewDone(ctx);
     case 'review-return':
-      return modal({ title: '退回請家屬補件', ok: '退回', danger: true, body: '<label class="f" data-req>原因<select id="retReason"><option>文件模糊，看不清楚</option><option>缺少頁面</option><option>內容前後矛盾</option><option>疑似不是本人的資料</option></select></label><label class="f">給家屬的說明（選填，請用白話）<textarea id="retNote" placeholder="例：請補上第 2 頁用藥清單"></textarea></label><p class="small muted">家屬會在系統收到「有待補件項目」通知，登入後看得到原因。</p>',
+      return modal({ title: '退回請申請人補件', ok: '退回', danger: true, body: '<label class="f" data-req>原因<select id="retReason"><option>文件模糊，看不清楚</option><option>缺少頁面</option><option>內容前後矛盾</option><option>疑似不是本人的資料</option></select></label><label class="f">給申請人的說明（選填，請用白話）<textarea id="retNote" placeholder="例：請補上第 2 頁用藥清單"></textarea></label><p class="small muted">申請人會在系統收到「有待補件項目」通知，登入後看得到原因。</p>',
         onOk: async host => {
           const { data, error } = await supabase().rpc('return_document', { p_doc: it.dbId, p_v: S.v, p_reason: host.querySelector('#retReason').value, p_note: host.querySelector('#retNote').value.trim() });
           if (error) return '退回失敗：' + errText(error) + '。資料沒有變更，可以再試一次。';
           S = null; const extra = await syncReqMails(c.id);
-          done('已退回並通知家屬' + (extra ? '。' + extra : ''), homeUrl()); return '';
+          done('已退回並通知申請人' + (extra ? '。' + extra : ''), homeUrl()); return '';
         } });
   }
   void R;
@@ -500,7 +500,7 @@ async function reviewDone(ctx){
   if (R.status(it, c) !== '待護理核對' || S.v !== R.cur(it).v) return toast('文件狀態已改變（可能有新版本），請重新開啟');
   if (RF.some(f => fActive(RF, f) && !f.ok)) return toast('還有欄位沒有確認');
   const missPart = RF.filter(f => f.partNeed === '必備' && /未包含/.test(String(f.val)));
-  if (missPart.length) return toast(`必備的檢查項目未包含：${missPart.map(f => f.label).join('、')}。請按「文件有問題，退回請家屬補件」，或請行政調整要求。`);
+  if (missPart.length) return toast(`必備的檢查項目未包含：${missPart.map(f => f.label).join('、')}。請按「文件有問題，退回請申請人補件」，或請行政調整要求。`);
   const fields = {}; RF.forEach(f => { fields[f.k] = fActive(RF, f) ? f.val : ''; });
   const labs = {}; RF.filter(f => f.type === 'labs' && fActive(RF, f)).forEach(f => { labs[f.k] = parseLabRows(f.val).rows; });
   const at = stamp();
@@ -561,7 +561,7 @@ function assessGuard(R, c, r){
   if (c.nurseId !== ME.id) return '只有負責護理師可以評估';
   if (!R.listOk(c)) return '文件清單尚未建立完成，請行政先在案件頁重新建立';
   if (!R.docsReady(c)) return '必要文件尚未全部確認符合，不能評估';
-  if (!c.assessment && !R.habitGate(c)) return '生活與照護習慣卡尚未完成必要初審（家屬正式提交、護理初審完成），不能開始收治評估';
+  if (!c.assessment && !R.habitGate(c)) return '生活與照護習慣卡尚未完成必要初審（申請人正式提交、護理初審完成），不能開始收治評估';
   if (c.flowMode === '先簽後審' && !R.contractSigned(c)) return '先簽後審的案件尚未記錄入住契約，不能做入住前確認';
   const p = R.phase(c);
   if (!['評估中', '入住前確認中'].includes(p)) return '案件目前不在評估階段（' + p + '）';
@@ -572,14 +572,14 @@ function assessPage({ main, D, R, c }){
   const pre = c.flowMode === '先簽後審', back = backLink(homeUrl(), '回到工作清單');
   if (!R.canProcess(c)) return void (main.innerHTML = blocked(R, c));
   const p = R.phase(c);
-  if (!c.assessment && !R.habitGate(c)) return void (main.innerHTML = `${back}<div class="card stack" id="assessHabitBlock"><h1>目前不能評估</h1><p>生活與照護習慣卡是第一階段必要資料，尚未完成必要初審（目前：${pill(R.habitState(c), HR_TONE[R.habitState(c)])}）。${R.hasHabit(c) ? '請先到住民資料完成初審。' : '家屬尚未正式提交。'}</p>${R.hasHabit(c) ? `<p><a class="btn primary" href="${residentUrl(c)}">前往住民資料</a></p>` : ''}</div>`);
+  if (!c.assessment && !R.habitGate(c)) return void (main.innerHTML = `${back}<div class="card stack" id="assessHabitBlock"><h1>目前不能評估</h1><p>生活與照護習慣卡是第一階段必要資料，尚未完成必要初審（目前：${pill(R.habitState(c), HR_TONE[R.habitState(c)])}）。${R.hasHabit(c) ? '請先到住民資料完成初審。' : '申請人尚未正式提交。'}</p>${R.hasHabit(c) ? `<p><a class="btn primary" href="${residentUrl(c)}">前往住民資料</a></p>` : ''}</div>`);
   if (!['評估中', '入住前確認中'].includes(p)) return void (main.innerHTML = `${back}<div class="card stack"><h1>目前不能評估</h1><p>案件狀態：${pill(p, PHASE_TONE[p])}。${pre && !R.contractSigned(c) ? '先簽後審的案件要等行政記錄入住契約後，才能做入住前確認。' : '必要文件全部確認符合後，才能進行評估。'}</p></div>`);
   const prev = (c.assessHistory || []).filter(a => a.result === '需補充').slice(-1)[0] || (c.assessment && c.assessment.result === '需補充' ? c.assessment : null);
   const pickItems = R.caseItems(c.id).filter(i => !R.notApplicable(i) && R.nurseCanSee(i) && R.activeStages(c).includes(i.stage));
   const facts = [['出院診斷', R.confirmedField(c, 'dx')], ['管路', R.confirmedField(c, 'tube')], ['傷口', R.confirmedField(c, 'wound')], ['藥物過敏', R.confirmedField(c, 'allergy')], ['DNR（另行確認）', dnrText(c)], ['用藥', R.confirmedField(c, 'meds')], ['給藥注意', R.confirmedField(c, 'note')]];
   const hl = R.habitLines(c);
-  const opts = pre ? [['可入住', '可入住', '系統會產生照顧摘要卡草稿，審核後開放給照服員'], ['需補充', '需補充', '指定要補的文件，家屬補交並經行政、護理確認後再重新評估'], ['待協調', '待協調', '照護條件需要和家屬討論（例如設備、床位），暫停後續程序，由行政協調'], ['不符合收治條件', '不符合收治條件', '超出本中心照護能力。已簽約，會交行政協調並通知結果，不會直接結案']]
-    : [['收治', '收治', '可以收治，通知家屬安排參訪與簽約'], ['需補充', '需補充', '指定要補的文件，家屬補交並經行政、護理確認後再重新評估'], ['待協調', '待協調', '照護條件需要和家屬討論，暫停後續程序，由行政協調'], ['不收治', '不收治', '無法收治。原因必填，會以白話通知家屬並結案']];
+  const opts = pre ? [['可入住', '可入住', '系統會產生照顧摘要卡草稿，審核後開放給照顧服務員'], ['需補充', '需補充', '指定要補的文件，申請人補交並經行政、護理確認後再重新評估'], ['待協調', '待協調', '照護條件需要和家屬討論（例如設備、床位），暫停後續程序，由行政協調'], ['不符合收治條件', '不符合收治條件', '超出本中心照護能力。已簽約，會交行政協調並通知結果，不會直接結案']]
+    : [['收治', '收治', '可以收治，通知申請人安排參訪與簽約'], ['需補充', '需補充', '指定要補的文件，申請人補交並經行政、護理確認後再重新評估'], ['待協調', '待協調', '照護條件需要和家屬討論，暫停後續程序，由行政協調'], ['不收治', '不收治', '無法收治。原因必填，會以白話通知申請人並結案']];
   main.innerHTML = `${back}<h1>${pre ? '入住前護理確認' : '收治評估'}：${esc(c.patient.name)}</h1>
   ${purpose(pre ? '家屬已簽約。請確認入住前要準備哪些照護資源，若超出照護能力，選「待協調」。' : '依已確認的資料判斷能不能照顧這位住民。系統只整理資料，<strong>不會替您判斷</strong>。')}
   <div class="grid2">
@@ -595,11 +595,11 @@ function assessPage({ main, D, R, c }){
       <fieldset data-req><legend>${pre ? '入住前確認結果' : '評估結果'}</legend>
         ${opts.map(([v, t, h]) => `<label class="choice"><input type="radio" name="result" value="${v}"><span><strong>${t}</strong><br><span class="small muted">${h}</span></span></label>`).join('')}
       </fieldset>
-      <fieldset id="moreBox" hidden><legend>要請家屬補充哪些資料？（至少選一項）</legend>
+      <fieldset id="moreBox" hidden><legend>要請申請人補充哪些資料？（至少選一項）</legend>
         ${pickItems.map(i => `<label class="choice"><input type="checkbox" name="moreItem" value="${esc(i.dbId)}"><span>${esc(i.name)}　${P(R.status(i, c))}</span></label>`).join('')}
         <label class="f">其他資料（不在清單上時填寫，例如：最近一次抽血報告）<input type="text" name="moreOther"></label>
       </fieldset>
-      <label class="f" id="asReasonLbl">說明<span class="hint">選「收治」「可入住」以外的結果都必填；「不收治」「需補充」的說明會給家屬看，請用白話</span><textarea name="reason"></textarea></label>
+      <label class="f" id="asReasonLbl">說明<span class="hint">選「收治」「可入住」以外的結果都必填；「不收治」「需補充」的說明會給申請人看，請用白話</span><textarea name="reason"></textarea></label>
       <div class="err" id="asErr" role="alert"></div>
       <button type="submit" class="btn primary big">${pre ? '確認入住前護理確認結果' : '確認收治評估結果'}</button>
     </form></div>`;

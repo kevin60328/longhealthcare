@@ -58,7 +58,7 @@ afterAll(async () => {
 
 describe('照護文件需求判斷（set_nurse_need）', () => {
   it('只有承辦護理師；不需要要寫原因；判斷需要 → 自動建立補件（護理判斷）並通知家屬', async () => {
-    expect((await staff.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: true, p_note: '' })).error?.message).toMatch(/承辦護理師/);
+    expect((await staff.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: true, p_note: '' })).error?.message).toMatch(/主責護理師/);
     expect((await nurse2.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: true, p_note: '' })).error?.message).toMatch(/負責護理師/);
     expect((await nurse.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: false, p_note: '' })).error?.message).toMatch(/原因/);
     const r = await nurse.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: true, p_note: '出院摘要記載有鼻胃管' });
@@ -90,7 +90,7 @@ describe('醫療內容核對（草稿、完成、退回）', () => {
     const pend = { raw: '高血壓', absent: false, rows: [{ n: 1, raw: '高血壓', text: '高血壓', state: '待確認' }] };
     const args = { p_doc: D.summary, p_v: 1, p_fields: { stype: '住院出院摘要', dx: '高血壓、糖尿病', tube: '無', allergy: '無已知過敏', wound: '無' }, p_review: [{ k: 'tube', after: '無' }], p_review_src: '人工輸入＋人工核對', p_labs: {} };
     expect((await nurse.rpc('complete_review', { ...args, p_dx: pend })).error?.message).toMatch(/診斷尚未確認/);
-    expect((await staff.rpc('complete_review', { ...args, p_dx: dxRows('高血壓', '糖尿病') })).error?.message).toMatch(/承辦護理師/);
+    expect((await staff.rpc('complete_review', { ...args, p_dx: dxRows('高血壓', '糖尿病') })).error?.message).toMatch(/主責護理師/);
     const r = await nurse.rpc('complete_review', { ...args, p_dx: dxRows('高血壓', '糖尿病') });
     expect(r.error).toBeNull(); expect(r.data).toMatchObject({ status: '確認符合', facts: 5 });
     const v = (await service().from('document_versions').select('*').eq('document_id', D.summary).single()).data;
@@ -143,7 +143,7 @@ describe('護理補充評估、診斷清單', () => {
     expect((await nurse.rpc('dx_save', { ...base, p_id: id, p_expect_text: '慢性腎臟病', p_std: '慢性腎臟病第三期', p_icd: 'N18.3', p_icd_name: 'CKD 3', p_ok: true })).error).toBeNull();
     expect((await service().from('diagnosis_changes').select('to_status').eq('diagnosis_id', id).order('id')).data.map(x => x.to_status)).toEqual(['待確認', '已確認']);
     expect((await nurse.rpc('dx_import', { p_case: C, p_doc: D.summary, p_v: 2, p_parts: ['慢性腎臟病'] })).error?.message).toMatch(/已經帶入過/);
-    expect((await staff.rpc('dx_save', { ...base, p_icd: '' })).error?.message).toMatch(/承辦護理師/);
+    expect((await staff.rpc('dx_save', { ...base, p_icd: '' })).error?.message).toMatch(/主責護理師/);
   });
 });
 

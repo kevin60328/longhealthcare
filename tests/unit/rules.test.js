@@ -40,18 +40,18 @@ describe('診斷同步未完成', () => {
 
 describe('文件效期：系統初步日期的來源（HANDOFF 10.2、F6）', () => {
   const s = () => { const x = baseD(); const it = x.items['TEST-D_stool']; const v = it.versions[0]; delete v.dateConfirmed; v.phase = 'checked'; return { x, it, v }; };
-  it('AI 辨識的日期優先於家屬填寫的日期', () => {
+  it('AI 辨識的日期優先於申請人填寫的日期', () => {
     const { x, it, v } = s();
     v.userDate = '2026-01-01'; v.aiDate = x.c.plannedAdmit;     // 家屬填的已過期，AI 讀到的在期限內
     const R = rules(x);
     expect(R.prelimSrc(it, v)).toBe('AI 辨識');
     expect(R.status(it, x.c)).toBe('初步符合');
   });
-  it('沒有 AI 日期時用家屬填寫的日期，只作初步判斷（行政確認前不會是確認符合）', () => {
+  it('沒有 AI 日期時用申請人填寫的日期，只作初步判斷（行政確認前不會是確認符合）', () => {
     const { x, it, v } = s();
     v.userDate = '2026-01-01'; v.aiDate = '';
     const R = rules(x);
-    expect(R.prelimSrc(it, v)).toBe('家屬填寫');
+    expect(R.prelimSrc(it, v)).toBe('申請人填寫');
     expect(R.status(it, x.c)).toBe('疑似過期');
   });
 });

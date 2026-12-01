@@ -160,11 +160,11 @@ test('展示腳本截圖', async ({ page }) => {
   await login(page, 'nurse@example.com');
   await page.goto('/cases.html?view=assign');
   await shot(page, '護理：案件分配', '具分配權限的護理人員看到待分配案件；上方導覽列只有「案件分配」顯示選取底線。');
-  await page.locator('#assignWait tr').filter({ hasText: A.no }).getByRole('button', { name: '指定承辦' }).click();
+  await page.locator('#assignWait tr').filter({ hasText: A.no }).getByRole('button', { name: '指定主責護理師' }).click();
   await page.locator('#asNurse').selectOption({ label: '黃護理師' });
   await shot(page, '指定承辦護理師', '選擇承辦護理師；更換承辦時必須填原因，分配歷程會保留。', { full: false });
   await page.getByRole('button', { name: '指定', exact: true }).click();
-  await expect(page.locator('.toast')).toHaveText('已指定承辦護理師');
+  await expect(page.locator('.toast')).toHaveText('已指定主責護理師');
   await must(nurse.rpc('assign_nurse', { p_case: B.case_id, p_nurse: NURSE2, p_prev: null, p_reason: '' }), '陳金水分配吳護理師');
   await logout(page);
 
@@ -435,7 +435,7 @@ test('展示腳本截圖', async ({ page }) => {
   await expect(page.locator('input[name=cg]').first()).toBeVisible();
   await page.locator('label.choice').filter({ hasText: '阿妮' }).locator('input').check();
   await shot(page, '審核照顧摘要卡', 'A 健康與照護重點由已確認資料帶入（主要健康問題是逐筆確認的診斷）；B 生活與個人偏好沿用審核完成的習慣卡；選照服員後開放。');
-  await page.getByRole('button', { name: '確認並開放給照服員' }).click();
+  await page.getByRole('button', { name: '確認並開放給照顧服務員' }).click();
   await page.waitForURL(/dashboard\.html/, { timeout: 30000 });
   await page.goto(`/assessment.html?case=${A.case_id}`);
   await shot(page, '住民資料', '案件資訊、進度、已確認資料、診斷、照護文件需求、文件、習慣卡、摘要卡狀態與處理歷程。');

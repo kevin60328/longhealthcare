@@ -39,7 +39,7 @@ async function accountsPage({ main, me }){
   if (error) throw error;
   const list = data.sort((a, b) => (a.status === '待審核' ? 0 : 1) - (b.status === '待審核' ? 0 : 1) || String(b.created_at).localeCompare(String(a.created_at)));
   const pending = list.filter(a => a.status === '待審核');
-  main.innerHTML = `<h1>帳號管理</h1>${purpose('核准機構人員的角色申請、變更職務角色、停用帳號，或為忘記密碼的使用者重設臨時密碼。家屬帳號註冊後即可使用，由行政確認其與住民的關係。')}
+  main.innerHTML = `<h1>帳號管理</h1>${purpose('核准機構人員的角色申請、變更職務角色、停用帳號，或為忘記密碼的使用者重設臨時密碼。申請人帳號註冊後即可使用，由行政確認其與住民的關係。')}
   ${pending.length ? `<div class="card" style="margin-bottom:14px" id="pendingCard"><h2>待審核（${pending.length}）</h2><ul class="tasks">${pending.map(a => `<li class="task">${pill('待審核', 'warn')}<div><div class="what">${esc(a.name)}　申請「${esc(ROLE_NAME[a.want] || a.want)}」</div><div class="small muted">${esc(a.email)}　${esc(a.phone || '')}　${esc(toStamp(a.created_at) || '')}</div></div><span class="row"><button type="button" class="btn sm primary" data-approve="${a.id}">核准</button><button type="button" class="btn sm" data-reject="${a.id}">退回</button></span></li>`).join('')}</ul></div>` : ''}
   <div class="card tbl-wrap"><table><thead><tr><th>姓名</th><th>電子郵件</th><th>角色</th><th>狀態</th><th>最後登入</th><th></th></tr></thead><tbody id="accRows">
   ${list.filter(a => a.status !== '待審核').map(a => `<tr data-acc="${esc(a.email)}"><td>${esc(a.name)}</td><td class="small">${esc(a.email)}</td><td>${esc(ROLE_NAME[a.role] || ROLE_NAME[a.want] || '')}${a.can_assign_nurse && a.role === 'nurse' ? '<br>' + pill('案件分配權限', 'info') : ''}</td><td>${pill(a.status, a.status === '啟用' ? 'ok' : 'mute')}</td><td class="small">${a.last_login_at ? esc(toStamp(a.last_login_at)) : '<span class="muted">尚未登入</span>'}</td><td><span class="row">${a.id !== me.id ? `${a.status === '啟用' ? `<button type="button" class="btn sm" data-disable="${a.id}">停用</button>` : a.status === '停用' ? `<button type="button" class="btn sm" data-enable="${a.id}">啟用</button>` : ''}${a.role && a.role !== 'family' && a.status === '啟用' ? `<button type="button" class="btn sm" data-role="${a.id}">變更角色</button>` : ''}${a.role === 'nurse' && a.status === '啟用' ? `<button type="button" class="btn sm" data-assign="${a.id}">${a.can_assign_nurse ? '取消案件分配權限' : '開啟案件分配權限'}</button>` : ''}<button type="button" class="btn sm" data-reset="${a.id}">重設密碼</button>` : '<span class="small muted">（您）</span>'}</span></td></tr>`).join('')}
@@ -55,12 +55,12 @@ async function accountsPage({ main, me }){
   main.querySelectorAll('[data-enable]').forEach(b => b.addEventListener('click', async () => { b.disabled = true;
     const { error } = await supabase().rpc('set_account_status', { p_id: b.dataset.enable, p_status: '啟用' }); if (error){ b.disabled = false; return toast('啟用帳號失敗：' + errText(error)); } done('已啟用'); }));
   main.querySelectorAll('[data-role]').forEach(b => b.addEventListener('click', () => { const a = acc(b.dataset.role);
-    rpcModal('變更角色', `<p>${esc(a.name)} 目前是「${esc(ROLE_NAME[a.role])}」。</p><label class="f">新的角色<select id="newRole">${['staff', 'nurse', 'care', 'admin'].map(r => `<option value="${r}" ${a.role === r ? 'selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><p class="small muted">變更後立即生效。若原本是護理師，請由具案件分配權限的護理人員改派承辦案件。</p>`, '變更', async host => {
+    rpcModal('變更角色', `<p>${esc(a.name)} 目前是「${esc(ROLE_NAME[a.role])}」。</p><label class="f">新的角色<select id="newRole">${['staff', 'nurse', 'care', 'admin'].map(r => `<option value="${r}" ${a.role === r ? 'selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><p class="small muted">變更後立即生效。若原本是護理師，請由具案件分配權限的護理人員改派其主責的案件。</p>`, '變更', async host => {
       const r = host.querySelector('#newRole').value; if (r === a.role) return void done('');
       const { data, error } = await supabase().rpc('set_account_role', { p_id: a.id, p_role: r }); if (error) return '變更角色失敗：' + errText(error);
       done(data ? `已變更。還有 ${data} 件案件需要由具案件分配權限的護理人員改派` : '已變更角色'); }); }));
   main.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => { const a = acc(b.dataset.assign), on = !a.can_assign_nurse;
-    rpcModal(on ? '開啟案件分配權限' : '取消案件分配權限', `<p>${esc(a.name)}（${esc(ROLE_NAME[a.role])}）${on ? '開啟後可以查看待分配案件、指定與更換承辦護理師。角色不變。' : '取消後不能再分配案件；已分配的案件不受影響。'}</p>`, on ? '開啟' : '取消權限', async () => {
+    rpcModal(on ? '開啟案件分配權限' : '取消案件分配權限', `<p>${esc(a.name)}（${esc(ROLE_NAME[a.role])}）${on ? '開啟後可以查看待分配案件、指定與更換主責護理師。角色不變。' : '取消後不能再分配案件；已分配的案件不受影響。'}</p>`, on ? '開啟' : '取消權限', async () => {
       const { error } = await supabase().rpc('set_assign_permission', { p_id: a.id, p_on: on }); if (error) return '設定權限失敗：' + errText(error); done('已更新'); }); }));
   main.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', () => { const a = acc(b.dataset.reset);
     rpcModal('重設密碼', `<p>為 ${esc(a.name)} 產生一組臨時密碼。對方第一次登入時必須改成自己的密碼。</p>`, '產生臨時密碼', async () => {
@@ -72,7 +72,7 @@ async function accountsPage({ main, me }){
 /* ========== 機構設定（原型 adminSettings、docListCard、accessCard） ========== */
 /* 資料存取與權限：說明實際的保護方式（原型寫「尚未實作」，正式版已實作 RLS、Storage policy 與 RPC） */
 const ACCESS_ROWS = [
-  ['家屬／申請人', '自己申請的住民：申請資料、文件清單、上傳的檔案、通知、習慣卡', 'RLS：只能讀自己案件（family_id = 本人）；Storage 只能讀寫自己案件的資料夾；寫入走 RPC'],
+  ['申請人', '自己申請的住民：申請資料、文件清單、上傳的檔案、通知、習慣卡', 'RLS：只能讀自己案件（family_id = 本人）；Storage 只能讀寫自己案件的資料夾；寫入走 RPC'],
   ['行政／社工', '所有進行中的案件、身分與契約文件；不判斷醫療內容', 'RLS 可讀全部案件與文件；打開醫療類（B、C、D）檔案前必須經過記錄（每人每版本一筆操作紀錄）'],
   ['護理人員', '指派給自己的住民；健康檢查、醫療、照護文件', 'RLS 與 Storage：只限 nurse_id = 本人且文件類別 B／C／D；有分配權限的護理師另外可看案件基本資料（不含文件）'],
   ['照顧服務員', '被授權住民的照護摘要卡，不能看原始文件、證件、契約、費用', '只能讀開放給自己且已開放的摘要卡（Edge Function 只回傳摘要卡）；不能讀案件、文件與 Storage'],
@@ -96,10 +96,10 @@ async function orgPage({ main }){
       <label class="f">機構名稱<input type="text" name="name" value="${esc(org.name)}"></label>
       <div class="grid2"><label class="f">聯絡電話<input type="text" name="phone" value="${esc(org.phone)}"></label><label class="f">服務時間<input type="text" name="hours" value="${esc(org.hours)}"></label></div></div>
     <div class="card stack"><h2>期限與保存</h2>
-      <div class="grid2"><label class="f">補件期限（天）<span class="hint">通知家屬補件後幾天內要上傳，逾期會出現在行政的補件追蹤</span><input type="number" min="1" max="60" name="requestDays" value="${org.request_days}"></label>
+      <div class="grid2"><label class="f">補件期限（天）<span class="hint">通知申請人補件後幾天內要上傳，逾期會出現在行政的補件追蹤</span><input type="number" min="1" max="60" name="requestDays" value="${org.request_days}"></label>
       <label class="f">結案資料保存天數<span class="hint">未入住案件結案後保存多久，到期後可封存並刪除原始檔案</span><input type="number" min="30" name="retentionDays" value="${org.retention_days}"></label></div></div>
     <div class="card stack"><h2>合作醫院與轉介單位</h2>
-      <label class="f">每行一家<span class="hint">家屬填寫申請時可以直接選擇</span><textarea name="partners" rows="4">${esc(h.data.map(x => x.name).join('\n'))}</textarea></label></div>
+      <label class="f">每行一家<span class="hint">申請人填寫申請時可以直接選擇</span><textarea name="partners" rows="4">${esc(h.data.map(x => x.name).join('\n'))}</textarea></label></div>
     <div class="card stack"><h2>入住流程順序</h2>
       <label class="choice"><input type="radio" name="mode" value="先審後簽" ${org.flow_mode === '先審後簽' ? 'checked' : ''}><span><strong>先審後簽（建議）</strong>：先看文件評估，通過後再參訪簽約</span></label>
       <!-- 客戶回饋（2026/11/23，使用者決定）：多數機構是先審後簽，先簽後審保留（HANDOFF 3.1 不能刪）但收在「其他流程」並加說明；
@@ -168,8 +168,8 @@ async function mailPage({ main }){
   const { data, error } = await supabase().rpc('admin_mail_issues');
   if (error) throw error;
   const EV = { closed: '補件已結案，不再寄送', replaced: '已有下一次補件，不再寄送', gone: '文件已移除', missing: '文件已確認符合，補件關閉紀錄待補寫' };
-  main.innerHTML = `<h1>寄送異常</h1>${purpose('列出需要處理的補件 Email 通知：寄送失敗、寄送中超過 2 分鐘沒有結果、待寄送超過 10 分鐘，以及補件已建立但通知工作沒有建立成功。重試寄送請由行政或承辦護理師在案件頁的「補件 Email 通知」處理。')}
-  <p class="notice info small">測試環境尚未介接郵件服務：「模擬已寄送」不代表家屬已收到真實信件。信件不含病歷、診斷、檢驗數值或身分證字號。</p>
+  main.innerHTML = `<h1>寄送異常</h1>${purpose('列出需要處理的補件 Email 通知：寄送失敗、寄送中超過 2 分鐘沒有結果、待寄送超過 10 分鐘，以及補件已建立但通知工作沒有建立成功。重試寄送請由行政或主責護理師在案件頁的「補件 Email 通知」處理。')}
+  <p class="notice info small">測試環境尚未介接郵件服務：「模擬已寄送」不代表申請人已收到真實信件。信件不含病歷、診斷、檢驗數值或身分證字號。</p>
   <div class="card tbl-wrap"><table><thead><tr><th>案件</th><th>文件／原因</th><th>收件</th><th>狀態</th><th>最近更新</th></tr></thead><tbody id="mailRows">
   ${data.map(m => `<tr><td><span class="mono">${esc(m.no)}</span><br>${esc(m.name)}</td><td>${esc(m.doc)}<br><span class="small muted">${esc(m.reason || '')}</span></td><td class="small mono">${esc(m.to_email || '—')}</td><td>${pill(m.status, /失敗|建立/.test(m.status) ? 'bad' : 'warn')}<br><span class="small muted">嘗試 ${m.attempts} 次${m.last_error ? '：' + esc(m.last_error) : ''}</span>${m.event && m.event !== 'open' ? `<br><span class="small">${esc(EV[m.event] || '')}</span>` : ''}</td><td class="small">${esc(toStamp(m.at) || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">目前沒有寄送異常。</td></tr>'}
   </tbody></table></div>`;
@@ -179,16 +179,16 @@ async function mailPage({ main }){
 const SPEC_TEXT = {
   'T-A': ['從護理人員的醫療文件人工核對開始測試（含 AI 辨識）', '評估前文件都已上傳、行政已完成身分核對；7 份醫療文件「待護理核對」，護理欄位全部空白'],
   'T-B': ['直接測試護理收治評估（先審後簽）', '評估前必要文件都已由行政與護理確認；管路、傷口判斷為本案不需要；選填文件未上傳；尚未評估'],
-  'T-C': ['由您親自審核並開放照顧摘要卡，再用照服員查看', '收治評估「收治」、已簽約、入住前文件全部確認；家屬已填習慣卡；摘要卡尚未審核'],
-  'T-D': ['直接測試照服員查看已開放的摘要卡；也可測試資料更新後重新確認', '先簽後審：已簽約、入住前護理確認「可入住」、摘要卡第 1 版已開放給阿妮']
+  'T-C': ['由您親自審核並開放照顧摘要卡，再用照顧服務員查看', '收治評估「收治」、已簽約、入住前文件全部確認；申請人已填習慣卡；摘要卡尚未審核'],
+  'T-D': ['直接測試照顧服務員查看已開放的摘要卡；也可測試資料更新後重新確認', '先簽後審：已簽約、入住前護理確認「可入住」、摘要卡第 1 版已開放給阿妮']
 };
 async function testPage({ main }){
   const { data, error } = await supabase().functions.invoke('admin-testdata', { body: { action: 'status' } });
   const e = await fnErr(data, error); if (e){ main.innerHTML = `<div class="card"><h1>測試資料</h1><p class="err">${esc(e)}</p></div>`; return; }
-  main.innerHTML = `<h1>測試資料（僅供測試）</h1>${purpose('只在測試環境使用。建立或恢復固定編號的虛構測試案件，方便直接從護理核對、收治評估、摘要卡與照服員畫面開始人工審核。不會在開啟頁面時自動執行，也不會影響其他案件。')}
-  <div class="notice warn stack" style="margin-bottom:14px"><strong>僅供測試</strong><span class="small">所有住民、家屬、醫院與文件都是虛構的模擬資料。案件狀態是用完整資料建立（家屬上傳、行政核對、日期確認、護理確認），審核條件與正式流程相同。預先完成的護理確認標示為「測試資料預先確認」，不是 AI 辨識結果。測試案件沒有實際的文件檔案。</span></div>
-  <div class="card tbl-wrap"><table><thead><tr><th>測試案件</th><th>家屬／護理</th><th>起始狀態</th><th>目前狀態</th><th></th></tr></thead><tbody id="testRows">
-  ${data.specs.map(s => { const [use, start] = SPEC_TEXT[s.no] || ['', '']; return `<tr data-no="${esc(s.no)}"><td><strong>${esc(s.label)}</strong><br><span class="small">${esc(s.name)}（${esc(s.flow)}）</span><br><span class="small muted">${esc(use)}</span></td><td class="small">${esc(s.family)}（${esc(s.relation)}）<br>${esc(s.nurse)}${s.caregivers.length ? '<br>照服員：' + esc(s.caregivers.join('、')) : ''}</td><td class="small">${esc(start)}</td><td>${s.exists ? pill(s.phase, PHASE_TONE[s.phase]) : pill('尚未建立', 'mute')}</td><td><button type="button" class="btn sm ${s.exists ? '' : 'primary'}" data-seed="${esc(s.no)}" data-exists="${s.exists ? 1 : ''}">${s.exists ? '恢復起始狀態' : '建立'}</button></td></tr>`; }).join('')}
+  main.innerHTML = `<h1>測試資料（僅供測試）</h1>${purpose('只在測試環境使用。建立或恢復固定編號的虛構測試案件，方便直接從護理核對、收治評估、摘要卡與照顧服務員畫面開始人工審核。不會在開啟頁面時自動執行，也不會影響其他案件。')}
+  <div class="notice warn stack" style="margin-bottom:14px"><strong>僅供測試</strong><span class="small">所有住民、家屬、醫院與文件都是虛構的模擬資料。案件狀態是用完整資料建立（申請人上傳、行政核對、日期確認、護理確認），審核條件與正式流程相同。預先完成的護理確認標示為「測試資料預先確認」，不是 AI 辨識結果。測試案件沒有實際的文件檔案。</span></div>
+  <div class="card tbl-wrap"><table><thead><tr><th>測試案件</th><th>申請人／護理</th><th>起始狀態</th><th>目前狀態</th><th></th></tr></thead><tbody id="testRows">
+  ${data.specs.map(s => { const [use, start] = SPEC_TEXT[s.no] || ['', '']; return `<tr data-no="${esc(s.no)}"><td><strong>${esc(s.label)}</strong><br><span class="small">${esc(s.name)}（${esc(s.flow)}）</span><br><span class="small muted">${esc(use)}</span></td><td class="small">${esc(s.family)}（${esc(s.relation)}）<br>${esc(s.nurse)}${s.caregivers.length ? '<br>照顧服務員：' + esc(s.caregivers.join('、')) : ''}</td><td class="small">${esc(start)}</td><td>${s.exists ? pill(s.phase, PHASE_TONE[s.phase]) : pill('尚未建立', 'mute')}</td><td><button type="button" class="btn sm ${s.exists ? '' : 'primary'}" data-seed="${esc(s.no)}" data-exists="${s.exists ? 1 : ''}">${s.exists ? '恢復起始狀態' : '建立'}</button></td></tr>`; }).join('')}
   </tbody></table></div>
   <div class="row" style="margin-top:12px"><button type="button" class="btn" id="seedMissing">建立尚未存在的測試案件</button></div>
   <p class="small muted">恢復起始狀態會刪除該筆測試案件上的所有人工操作（文件、核對、評估、摘要卡、通知、上傳的檔案與這筆案件的操作紀錄）後重建；其他案件與帳號不受影響。測試環境以外沒有這個功能。</p>`;

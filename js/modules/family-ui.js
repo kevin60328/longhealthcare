@@ -36,7 +36,7 @@ export function stepsBar(R, c){
 export function timelineCard(R, c, open = false){
   const ev = R.caseTimeline(c);
   const who = id => { const a = R.acct(id); return !id ? '系統' : a ? `${ROLE_NAME[a.role] || ROLE_NAME[a.want] || ''}｜${a.name}` : '（已不存在的帳號）'; };
-  const legacy = c.nurseId && !(c.assignHist || []).length ? `舊流程已有承辦護理師（${R.accName(c.nurseId)}），原始分配時間未記錄。` : '';
+  const legacy = c.nurseId && !(c.assignHist || []).length ? `舊流程已有主責護理師（${R.accName(c.nurseId)}），原始分配時間未記錄。` : '';
   return `<details class="card" id="timeline" ${open ? 'open' : ''}><summary><strong>處理歷程（${ev.length} 筆）</strong></summary>
     <p class="small muted">依各步驟實際記錄的時間排列（台灣時間）。舊資料沒有記錄時間的步驟不顯示；時間不會因重新整理頁面而改變。</p>${legacy ? `<p class="small notice info" id="legacyAssign">${esc(legacy)}</p>` : ''}
     <div class="tbl-wrap"><table><thead><tr><th>日期</th><th>時間</th><th>事件</th><th>操作角色｜人員</th><th>說明</th></tr></thead><tbody>${ev.map(e => `<tr><td class="small mono">${esc(e.at.slice(0, 10))}</td><td class="small mono">${esc(e.at.slice(11, 16))}</td><td>${esc(e.t)}</td><td class="small">${esc(who(e.by))}</td><td class="small">${esc(e.note)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">尚無紀錄</td></tr>'}</tbody></table></div></details>`;

@@ -85,7 +85,7 @@ const afterUrl = (c, from) => from === 'case' ? `cases.html?case=${c.id}` : 'das
 /* 無法處理（原型 blocked）：授權撤回、結案、封存、尚未授權 */
 function blocked(R, c, back){
   const cs = R.consentState(c);
-  const why = cs === '已撤回' ? `家屬已於 ${esc(c.consent.withdrawnAt || '')} 撤回資料授權（第 ${esc(c.consent.ver || '')} 版）` : c.archived ? '案件已封存' : c.closed ? '案件已結案' : cs === '未簽署' ? '家屬尚未完成資料授權' : '案件尚未確認';
+  const why = cs === '已撤回' ? `申請人已於 ${esc(c.consent.withdrawnAt || '')} 撤回資料授權（第 ${esc(c.consent.ver || '')} 版）` : c.archived ? '案件已封存' : c.closed ? '案件已結案' : cs === '未簽署' ? '申請人尚未完成資料授權' : '案件尚未確認';
   return `${back}<div class="card hero bad stack"><h1>無法處理這份資料</h1><p>${why}，系統已停止依原授權進行新的資料存取與處理。既有資料依結案與保存規則處理。</p></div>`;
 }
 
@@ -332,7 +332,7 @@ async function receiptPage({ main, R, c, it, back, from }){
   main.innerHTML = `${back}<h1>收件核對：${esc(c.patient.name)}｜${esc(it.name)}</h1>
   ${purpose('看左邊的文件，確認這是住民本人的資料。您只需要核對身分，<strong>不用判斷醫療內容</strong>，那是護理師的工作。')}
   ${(it.parts || []).length ? `<div class="notice info" style="margin-bottom:12px">這份體檢報告依機構要求應包含：${esc(partsText(it))}。<strong>包含哪些項目由護理逐項核對</strong>；明顯缺頁時可以先要求補件。</div>` : ''}
-  ${v.fromItem ? `<div class="notice info" style="margin-bottom:12px">家屬沿用「${esc(fromName)}」第 ${v.fromItem.v} 版的檔案，請確認其中確實包含${esc(it.name)}。</div>` : ''}
+  ${v.fromItem ? `<div class="notice info" style="margin-bottom:12px">申請人沿用「${esc(fromName)}」第 ${v.fromItem.v} 版的檔案，請確認其中確實包含${esc(it.name)}。</div>` : ''}
   ${v.idNote ? `<div class="notice warn" style="margin-bottom:12px">先前標示身分待確認：${esc(v.idNote)}</div>` : ''}
   <div class="split">${docView(it, v)}
   <form class="stack" id="receiptForm" novalidate>
@@ -432,17 +432,17 @@ async function datePage({ main, R, c, it, back, from }){
   if (!v || !it.validDays) return void (main.innerHTML = `${back}<div class="card"><h1>${esc(it.name)}</h1><p>這份文件目前沒有需要核對的日期。</p></div>`);
   const nb = R.needBy(it, c), pd = R.prelimDate(it, v), ps = R.prelimSrc(it, v), runs = await ocrRuns(it, v);
   main.innerHTML = `${back}<h1>核對日期：${esc(c.patient.name)}｜${esc(it.name)}</h1>
-  ${purpose('請只核對「文件上印的檢查日期」。系統計算的結果只是初步判斷，<strong>一定要由您確認</strong>。確認後若超過期限，系統會通知家屬重新檢查；若在期限內，會交給護理師核對內容。')}
+  ${purpose('請只核對「文件上印的檢查日期」。系統計算的結果只是初步判斷，<strong>一定要由您確認</strong>。確認後若超過期限，系統會通知申請人重新檢查；若在期限內，會交給護理師核對內容。')}
   <div class="split">${docView(it, v)}
   <div class="card stack">
     <p>規定：預計入住日 ${slash(c.plannedAdmit)} 前 <strong>${it.validDays} 天內</strong>，也就是 <strong>${slash(nb)} 以後</strong>的報告。</p>
-    <p>${v.userDate ? `家屬填寫的日期：<strong class="mono">${slash(v.userDate)}</strong>` : '家屬沒有填寫日期。'}${R.aiDate(it, v) ? `<br>AI 辨識的日期：<strong class="mono">${slash(R.aiDate(it, v))}</strong>` : ''}</p>
+    <p>${v.userDate ? `申請人填寫的日期：<strong class="mono">${slash(v.userDate)}</strong>` : '申請人沒有填寫日期。'}${R.aiDate(it, v) ? `<br>AI 辨識的日期：<strong class="mono">${slash(R.aiDate(it, v))}</strong>` : ''}</p>
     <p>系統初步判斷：${isDate(pd) ? P(R.inValid(it, c, pd) ? '初步符合' : '疑似過期') + `（依${esc(ps)}的日期）` : pill('無日期', 'warn')}</p>
     ${ocrBox(v, runs, 'date')}
-    <label class="f" data-req>文件上的日期<span class="hint">請看左邊文件上印的日期，不要直接沿用系統或家屬的日期</span><input type="date" id="dateVal" value="${esc(v.dateConfirmed || '')}"></label>
+    <label class="f" data-req>文件上的日期<span class="hint">請看左邊文件上印的日期，不要直接沿用系統或申請人的日期</span><input type="date" id="dateVal" value="${esc(v.dateConfirmed || '')}"></label>
     <div class="err" id="dateErr" role="alert"></div>
     <button type="button" class="btn primary big" id="dateConfirm">確認日期</button>
-    <p class="small muted">家屬只會收到「有待補件項目」的系統通知與白話說明，不含其他醫療內容。</p>
+    <p class="small muted">申請人只會收到「有待補件項目」的系統通知與白話說明，不含其他醫療內容。</p>
   </div></div>`;
   hydrateFiles(main, it);
   const err = m => { main.querySelector('#dateErr').textContent = m; };
@@ -460,7 +460,7 @@ async function datePage({ main, R, c, it, back, from }){
     b.disabled = true;
     const { data, error } = await supabase().rpc('confirm_doc_date', { p_doc: it.dbId, p_v: v.v, p_date: val });
     if (error){ b.disabled = false; return err('確認日期失敗：' + errText(error) + '。資料沒有變更，可以再試一次。'); }
-    const msg = data.status === '確認過期' ? '已確認過期，系統已通知家屬' : it.medical ? '日期在期限內，已交給護理師核對內容' : '日期在期限內';
+    const msg = data.status === '確認過期' ? '已確認過期，系統已通知申請人' : it.medical ? '日期在期限內，已交給護理師核對內容' : '日期在期限內';
     afterReceipt(data, c, msg, from);
   });
 }
@@ -469,7 +469,7 @@ async function datePage({ main, R, c, it, back, from }){
 function followupPage({ main, R }){
   const rows = R.followupRows();
   main.innerHTML = `${backLink('dashboard.html', '回到工作清單')}<h1>補件追蹤</h1>
-  ${purpose(`列出所有等家屬上傳或補件的文件。補件期限預設為通知後 ${R.reqDays()} 天（可在機構設定修改）。逾期的排在最上面；家屬上傳後會自動從清單移除。`)}
+  ${purpose(`列出所有等申請人上傳或補件的文件。補件期限預設為通知後 ${R.reqDays()} 天（可在機構設定修改）。逾期的排在最上面；申請人上傳後會自動從清單移除。`)}
   <div class="card tbl-wrap"><table><thead><tr><th>住民</th><th>文件</th><th>原因</th><th>期限</th><th>已提醒</th><th></th></tr></thead><tbody id="fuRows">
   ${rows.map(({ c, i, st, due, od, fam }) => `<tr><td>${esc(c.patient.name)}<br><span class="small muted">${esc(R.accName(c.familyId))} <span class="mono">${esc((R.acct(c.familyId) || {}).phone || '')}</span></span></td><td>${esc(i.name)}<br>${pill(R.formalReq(i) ? '正式補件' : '首次繳交', R.formalReq(i) ? 'warn' : 'mute')}</td><td>${fam ? P(st) : pill('已補傳，審核中', 'info')}<br><span class="small">${st === '需補件' && i.returned ? esc(i.returned.reason) + (i.returned.note ? '：' + esc(i.returned.note) : '') : st === '確認過期' ? '日期超過期限' : fam ? '尚未上傳' : `目前：${esc(st)}（確認符合後才關閉請求）`}</span>${R.formalReq(i) ? `<br><span class="small muted">來源：${esc(i.req.source || '系統')}</span>` : ''}</td><td>${due ? `${slash(due)}${od ? '<br>' + pill('逾期', 'bad') : ''}` : '<span class="muted">未設定</span>'}</td><td class="small">${i.remind ? `${i.remind.n} 次<br>${esc(i.remind.at)}` : '—'}</td><td>${fam ? `<button type="button" class="btn sm" data-remind="${esc(i.dbId)}">再次提醒</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">目前沒有等待補件的文件。</td></tr>'}
   </tbody></table></div>`;
@@ -477,7 +477,7 @@ function followupPage({ main, R }){
     b.disabled = true;
     const { error } = await supabase().rpc('remind_document', { p_doc: b.dataset.remind });
     if (error){ b.disabled = false; toast('提醒失敗：' + errText(error)); return; }
-    done('已通知家屬');
+    done('已通知申請人');
   }));
 }
 
@@ -493,7 +493,7 @@ async function docPage({ main, R, c, it, me, params, back }){
   const ck = R.checks(it, c), ic = sel.idCheck;
   const vUrl = n => `documents.html?view=doc&case=${c.id}&item=${it.dbId}&v=${n}${params.get('from') ? '&from=' + params.get('from') : ''}`;
   main.innerHTML = `${back}<h1>${esc(c.patient.name)}｜${esc(it.name)}</h1>
-  <p class="lead">${P(R.status(it, c))}　只能查看，不能修改。</p>${me.role === 'staff' && R.nurseCanSee(it) ? '<p class="notice info small" id="staffMedNote">行政可以查看醫療文件原始內容，用來核對身分、日期與效期；醫療內容（診斷、用藥、檢驗判讀、照護需求）由承辦護理師確認，行政不能修改或確認。</p>' : ''}
+  <p class="lead">${P(R.status(it, c))}　只能查看，不能修改。</p>${me.role === 'staff' && R.nurseCanSee(it) ? '<p class="notice info small" id="staffMedNote">行政可以查看醫療文件原始內容，用來核對身分、日期與效期；醫療內容（診斷、用藥、檢驗判讀、照護需求）由主責護理師確認，行政不能修改或確認。</p>' : ''}
   ${ck ? `<p><span class="small muted">身分：${ck.idOk ? '已核對' : '待核對'}${it.validDays ? `｜系統：${esc(ck.sys)}` : ''}｜行政：${esc(ck.admin)}${it.medical ? `｜護理：${esc(ck.nurse)}` : ''}</span></p>` : ''}
   ${vs.length > 1 ? `<div class="seg" role="group" aria-label="文件版本" style="margin-bottom:12px">${vs.map(v => `<a class="btn sm" href="${vUrl(v.v)}" aria-pressed="${sel.v === v.v}" ${sel.v === v.v ? 'aria-current="true"' : ''}>第 ${v.v} 版</a>`).join('')}</div>` : ''}
   <div class="split">${docView(it, sel)}
@@ -511,12 +511,12 @@ function requestPage({ main, R, c, back }){
   /* 管路、傷口、吞嚥：護理尚待確認或判定不需要時不能勾選，需先請護理重新判斷 */
   const locked = i => R.nurseCond(i) && !R.isNeeded(i);
   const needPill = i => pill(R.needText(i), R.notApplicable(i) ? 'mute' : R.condPending(i) ? 'warn' : NEED_TONE[R.needOf(i)]);
-  main.innerHTML = `${back}<h1>要求家屬補件：${esc(c.patient.name)}</h1>
+  main.innerHTML = `${back}<h1>要求申請人補件：${esc(c.patient.name)}</h1>
   <form class="card stack" id="reqForm" novalidate><fieldset><legend>要補哪些文件？</legend>${list.map(i => locked(i) ? `<label class="choice" style="opacity:.75"><input type="checkbox" name="srItem" value="${esc(i.dbId)}" disabled><span>${esc(i.name)}　${needPill(i)}<br><span class="small">是否需要由負責護理師判斷，不能直接要求補件。請在案件頁按「請護理重新判斷」。</span></span></label>` : `<label class="choice"><input type="checkbox" name="srItem" value="${esc(i.dbId)}"><span>${esc(i.name)}　${P(R.status(i, c))}</span></label>`).join('')}</fieldset>
     <label class="f">其他資料（不在清單上時填寫）<input type="text" id="srOther"></label>
     <label class="f">其他資料由誰確認<select id="srMed"><option value="">行政確認（一般文件）</option><option value="1">護理核對（醫療文件）</option></select></label>
     <label class="f">原因<select id="srReason"><option>文件不完整或缺頁</option><option>影本不清楚</option><option>資料與申請不符</option><option>需要補充其他文件</option></select></label>
-    <label class="f">給家屬的說明（選填，請用白話）<textarea id="srNote"></textarea></label>
+    <label class="f">給申請人的說明（選填，請用白話）<textarea id="srNote"></textarea></label>
     <div class="err" id="srErr" role="alert"></div>
     <div class="row"><button type="submit" class="btn primary">送出補件要求</button><a class="btn" href="cases.html?case=${c.id}">取消</a></div></form>`;
   const f = main.querySelector('#reqForm'), err = m => { main.querySelector('#srErr').textContent = m; };
@@ -542,15 +542,15 @@ function addPage({ main, R, c, back }){
     <label class="f">是否需要繳交<select id="daNeed"><option value="必備">需要繳交</option><option value="選填">選填</option></select></label></div>
     <div class="grid2"><label class="f">由誰核對<select id="daMed"><option value="">行政（一般文件）</option><option value="1">護理（醫療文件）</option></select></label>
     <label class="f">什麼時候要交<select id="daStage"><option>評估前</option><option>入住前</option></select></label></div>
-    <label class="f" data-req>為什麼需要（給家屬看）<input type="text" id="daWhy"></label>
-    <label class="f">去哪裡拿（給家屬看）<input type="text" id="daWhere"></label>
+    <label class="f" data-req>為什麼需要（給申請人看）<input type="text" id="daWhy"></label>
+    <label class="f">去哪裡拿（給申請人看）<input type="text" id="daWhere"></label>
     <div class="err" id="daErr" role="alert"></div>
     <div class="row"><button type="submit" class="btn primary">新增</button><a class="btn" href="cases.html?case=${c.id}">取消</a></div></form>`;
   const f = main.querySelector('#addForm'), v = s => f.querySelector(s).value.trim(), err = m => { main.querySelector('#daErr').textContent = m; };
   f.addEventListener('submit', async e => {
     e.preventDefault(); const btn = f.querySelector('button[type=submit]'); if (btn.disabled) return;
     if (!v('#daName')) return err('請填寫文件名稱');
-    if (!v('#daWhy')) return err('請填寫為什麼需要，家屬才知道要準備什麼');
+    if (!v('#daWhy')) return err('請填寫為什麼需要，申請人才知道要準備什麼');
     btn.disabled = true;
     const { error } = await supabase().rpc('add_case_document', { p_case: c.id, p_name: v('#daName'), p_cat: v('#daCat'), p_need: v('#daNeed'), p_medical: !!v('#daMed'), p_stage: v('#daStage'), p_why: v('#daWhy'), p_where: v('#daWhere') });
     if (error){ btn.disabled = false; return err('新增失敗：' + errText(error) + '。資料沒有變更，可以再試一次。'); }
@@ -563,7 +563,7 @@ function instPage({ main, R, c, it, back }){
   if (!it || !R.instDoc(it)) return void (main.innerHTML = `${back}<div class="card">只有機構提供的文件可以在這裡上傳。</div>`);
   if (!R.canProcess(c)) return void (main.innerHTML = blocked(R, c, back));
   main.innerHTML = `${back}<h1>上傳／登錄：${esc(it.name)}</h1>
-  <form class="card stack" id="instForm" novalidate>${it.key === 'contract' ? `<p class="small notice warn">上傳契約檔案不代表完成簽約。簽約結果與日期請在案件頁按「家屬已簽約」記錄。${c.signedAt ? '（已於 ' + esc(c.signedAt) + ' 記錄簽約）' : '（目前尚未記錄簽約）'}</p>` : '<p class="small muted">由機構提供或開立，家屬可以看到狀態，不需要自己上傳。</p>'}
+  <form class="card stack" id="instForm" novalidate>${it.key === 'contract' ? `<p class="small notice warn">上傳契約檔案不代表完成簽約。簽約結果與日期請在案件頁按「家屬已簽約」記錄。${c.signedAt ? '（已於 ' + esc(c.signedAt) + ' 記錄簽約）' : '（目前尚未記錄簽約）'}</p>` : '<p class="small muted">由機構提供或開立，申請人可以看到狀態，不需要自己上傳。</p>'}
     <label class="f" data-req>檔案（照片或 PDF）<span class="hint">多頁的文件（例如契約）可以一次選多張照片或逐張加入，系統會自動合併成一份 PDF。</span><input type="file" id="ipFile" accept="image/*,application/pdf"></label><div id="ipPicked" class="small"></div>
     <label class="f">說明（選填）<input type="text" id="ipNote" placeholder="${it.key === 'payReceipt' || it.key === 'deposit' ? '例：2026/11/20 收款，收據號碼 R-001' : '例：雙方簽署版本'}"></label>
     <div class="err" id="ipErr" role="alert"></div>

@@ -43,27 +43,27 @@ test('行政從工作清單確認申請 → 護理分配 → 行政登錄參訪 
   await page.locator('input[name=chart]').fill('H-777');
   await page.getByRole('button', { name: '確認申請並轉交護理部門' }).click();
   await expect(page).toHaveURL(/dashboard\.html$/);
-  await expect(page.locator('.toast')).toHaveText('已確認並轉交護理部門，家屬會收到系統通知');
+  await expect(page.locator('.toast')).toHaveText('已確認並轉交護理部門，申請人會收到系統通知');
 
   /* 護理分配 */
   await page.getByRole('button', { name: '登出' }).click();
   await login(page, 'nurse@example.com');
-  await expect(page.locator('.notice.warn').filter({ hasText: '等待分配承辦護理師' })).toBeVisible();
+  await expect(page.locator('.notice.warn').filter({ hasText: '等待分配主責護理師' })).toBeVisible();
   await page.goto('/cases.html?view=assign');
   const row = page.locator('#assignWait tr').filter({ hasText: f.no });
-  await row.getByRole('button', { name: '指定承辦' }).click();
+  await row.getByRole('button', { name: '指定主責護理師' }).click();
   await page.locator('#asNurse').selectOption({ label: '吳護理師' });
   await page.getByRole('button', { name: '指定', exact: true }).click();
-  await expect(page.locator('.toast')).toHaveText('已指定承辦護理師');
+  await expect(page.locator('.toast')).toHaveText('已指定主責護理師');
   const done = page.locator('#assignDone tr').filter({ hasText: f.no });
   await expect(done).toContainText('吳護理師');
-  await done.getByRole('button', { name: '更換承辦' }).click();
+  await done.getByRole('button', { name: '更換主責護理師' }).click();
   await page.locator('#asNurse').selectOption({ label: '黃護理師' });
   await page.getByRole('button', { name: '更換', exact: true }).click();
   await expect(page.locator('#merr')).toHaveText('請填寫更換原因');
   await page.locator('#asReason').fill('吳護理師請假');
   await page.getByRole('button', { name: '更換', exact: true }).click();
-  await expect(page.locator('.toast')).toHaveText('已更換承辦護理師');
+  await expect(page.locator('.toast')).toHaveText('已更換主責護理師');
   await expect(page.locator('#assignDone tr').filter({ hasText: f.no }).locator('details')).toContainText('吳護理師請假');
 
   /* 行政：案件頁看到分配歷程，登錄參訪 */

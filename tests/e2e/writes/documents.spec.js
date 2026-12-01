@@ -68,7 +68,7 @@ test('家屬上傳 → 行政收件核對 → 要求補件 → Email 模擬寄�
   await page.goto('/cases.html?case=' + f.caseId);
   await expect(page.locator('#docTable tr').filter({ hasText: '住民身分證明文件' })).toContainText('確認符合');
   await page.getByRole('link', { name: '要求補件' }).click();
-  await expect(page.getByRole('heading', { name: `要求家屬補件：${f.name}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `要求申請人補件：${f.name}` })).toBeVisible();
   await expect(page.locator('label.choice').filter({ hasText: '管路留置' }).locator('input')).toBeDisabled();
   await page.locator('label.choice').filter({ hasText: '住民身分證明文件' }).locator('input').check();
   await page.locator('#srOther').fill('疫苗接種紀錄');
@@ -164,12 +164,12 @@ test('體檢報告：家屬填檢查日期 → 行政收件 → 核對日期（�
   /* 核對日期：系統只是初步判斷；日期在期限前 → 確認過期，系統建立補件並寄 Email */
   await page.goto(`/documents.html?view=date&item=${f.docs.exam}&from=case`);
   await expect(page.getByRole('heading', { name: `核對日期：${f.name}｜入住前健康檢查報告` })).toBeVisible();
-  await expect(page.locator('main')).toContainText('家屬填寫的日期：2026/09/01');
+  await expect(page.locator('main')).toContainText('申請人填寫的日期：2026/09/01');
   await expect(page.locator('#ocrBtn')).toBeVisible();      // 圖片可以用 AI 讀日期（這裡不實際呼叫，避免費用）
   await page.locator('#dateVal').fill('2026-09-01');
   await page.getByRole('button', { name: '確認日期' }).click();
   await expect(page).toHaveURL(new RegExp(`cases\\.html\\?case=${f.caseId}$`));
-  await expect(page.locator('.toast')).toHaveText('已確認過期，系統已通知家屬');
+  await expect(page.locator('.toast')).toHaveText('已確認過期，系統已通知申請人');
   await expect(page.locator('#docTable tr').filter({ hasText: '入住前健康檢查報告' })).toContainText('確認過期');
   await expect(page.locator('#reqMailCard tr[data-mail]').filter({ hasText: '入住前健康檢查報告' })).toContainText('日期超過期限');
 
@@ -180,6 +180,6 @@ test('體檢報告：家屬填檢查日期 → 行政收件 → 核對日期（�
   await expect(mine.filter({ hasText: '住民身分證明文件' })).toContainText('首次繳交');
   await expect(mine.filter({ hasText: '入住前健康檢查報告' })).toHaveCount(0);
   await mine.filter({ hasText: '住民身分證明文件' }).getByRole('button', { name: '再次提醒' }).click();
-  await expect(page.locator('.toast')).toHaveText('已通知家屬');
+  await expect(page.locator('.toast')).toHaveText('已通知申請人');
   await expect(page.locator('#fuRows tr').filter({ hasText: f.name }).filter({ hasText: '住民身分證明文件' })).toContainText('1 次');
 });

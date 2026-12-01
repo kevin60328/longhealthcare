@@ -2,7 +2,7 @@
  * 資料庫端另有同樣的檢查（public.phone_norm），前端檢查只是讓使用者馬上看到錯誤。 */
 
 /* 角色代碼 → 畫面名稱（角色代碼沿用原型，不改名） */
-export const ROLE_NAME = { family: '家屬／申請人', staff: '行政／社工', nurse: '護理人員', care: '照顧服務員', admin: '系統管理員' };
+export const ROLE_NAME = { family: '申請人', staff: '行政／社工', nurse: '護理人員', care: '照顧服務員', admin: '系統管理員' };
 
 /* 密碼：至少 8 碼，需同時有英文字母和數字 */
 export const pwOk = p => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);

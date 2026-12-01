@@ -11,6 +11,7 @@ import { gunzipSync } from 'node:zlib';
 import { as } from './helpers.js';
 import { _buildCase, toAccount } from '../../js/modules/services/model.js';
 import { createRules } from '../../js/modules/rules/core.js';
+import { reword } from '../unit/wording.js';
 
 const F = JSON.parse(gunzipSync(readFileSync(new URL('../unit/fixtures/parity.json.gz', import.meta.url))));
 const BASES = [];
@@ -45,7 +46,7 @@ beforeAll(async () => { staff = await modelAs('staff@example.com'); });
 
 describe('資料庫讀回的測試案件，規則結果與原型相同', () => {
   for (const s of BASES){
-    const c0 = s.input.c, exp = s.out;
+    const c0 = s.input.c, exp = reword(s.out);   // 2026/12/01 用詞統一：原型文字先換成新用詞（tests/unit/wording.js）
     describe(`${c0.no} ${c0.patient.name}（原型：${exp.case.phase}）`, () => {
       const ctx = {};
       beforeAll(() => {

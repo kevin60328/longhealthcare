@@ -23,14 +23,14 @@ test('護理審核並開放 → 照服員看到 → 護理停用 → 照服員�
   /* 區塊 A 由已確認資料帶入 */
   await expect(page.locator('textarea[name="dx"]')).not.toHaveValue('');
   await page.locator('textarea[name="risk"]').fill('夜間起身需陪同');
-  await page.getByRole('button', { name: '確認並開放給照服員' }).click();
-  await expect(page.locator('#cardErr')).toHaveText('請至少選一位照服員');
+  await page.getByRole('button', { name: '確認並開放給照顧服務員' }).click();
+  await expect(page.locator('#cardErr')).toHaveText('請至少選一位照顧服務員');
   const cgBox = page.locator('label.choice').filter({ has: page.locator('input[name=cg]') }).first();
   await cgBox.locator('input').check();
   const careName = (await cgBox.innerText()).trim();
-  await page.getByRole('button', { name: '確認並開放給照服員' }).click();
+  await page.getByRole('button', { name: '確認並開放給照顧服務員' }).click();
   await expect(page).toHaveURL(/dashboard\.html$/);
-  await expect(page.locator('.toast')).toHaveText('已開放給照服員');
+  await expect(page.locator('.toast')).toHaveText('已開放給照顧服務員');
   const { data: cg } = await service().from('profiles').select('email').eq('name', careName).single();
 
   /* 照服員看到摘要卡（含護理補充的照護提醒） */

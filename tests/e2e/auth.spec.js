@@ -7,7 +7,7 @@ test.afterAll(cleanupUsers);
 
 /* ---------- 五種角色登入後到正確首頁，導覽列只有一個選取分頁 ---------- */
 const ROLES = [
-  { email: 'family@example.com', url: /dashboard\.html$/, name: '張家豪', role: '家屬／申請人', tabs: ['home', 'notices'], cur: 'home' },
+  { email: 'family@example.com', url: /dashboard\.html$/, name: '張家豪', role: '申請人', tabs: ['home', 'notices'], cur: 'home' },
   { email: 'staff@example.com', url: /dashboard\.html$/, name: '陳社工', role: '行政／社工', tabs: ['home', 'cases'], cur: 'home' },
   { email: 'nurse@example.com', url: /dashboard\.html$/, name: '黃護理師', role: '護理人員', tabs: ['home', 'residents', 'assign'], cur: 'home' },
   { email: 'nurse2@example.com', url: /dashboard\.html$/, name: '吳護理師', role: '護理人員', tabs: ['home', 'residents'], cur: 'home' },

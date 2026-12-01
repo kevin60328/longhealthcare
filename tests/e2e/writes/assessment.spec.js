@@ -52,7 +52,7 @@ test('護理：需求判斷 → 出院摘要逐欄核對（診斷逐筆）→ �
   await page.locator('label.choice').filter({ hasText: '本案需要' }).locator('input').check();
   await page.locator('#needNote').fill('出院摘要記載有鼻胃管');
   await page.getByRole('button', { name: '儲存' }).click();
-  await expect(page.locator('.toast')).toContainText('系統已自動建立補件要求並通知家屬');
+  await expect(page.locator('.toast')).toContainText('系統已自動建立補件要求並通知申請人');
   await expect(page.locator('#needCard tr').filter({ hasText: '管路留置與照護紀錄' })).toContainText('護理已確認：需要');
 
   /* 出院摘要核對（與原型相同，從工作清單進入）：看得到原始圖片 */

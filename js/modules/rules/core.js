@@ -13,7 +13,7 @@
  * 只移轉判斷邏輯；畫面（HTML）在各頁模組。 */
 
 /* ---------- 共用常數（原型同名常數） ---------- */
-export const ROLE_NAME = { family: '家屬／申請人', staff: '行政／社工', nurse: '護理人員', care: '照顧服務員', admin: '系統管理員' };
+export const ROLE_NAME = { family: '申請人', staff: '行政／社工', nurse: '護理人員', care: '照顧服務員', admin: '系統管理員' };
 export const CATS = { A: '身分與聯絡資料', B: '入住前健康檢查資料', C: '醫療資料', D: '特殊照護資料', E: '授權與法律文件', F: '契約與費用', G: '其他補充文件' };
 const LEGACY_CAT = { summary: 'C', meds: 'C', idcopy: 'A', guardian: 'A', xray: 'B', stool: 'B' };
 export const NEEDS = ['必備', '條件式必備', '選填', '不適用'];
@@ -34,7 +34,7 @@ export const RESULTS = { '先審後簽': ['收治', '需補充', '待協調', '�
 export const COORD_RESULTS = ['待協調', '不符合收治條件'];
 export const PHASE_TONE = { '待代理權核實': 'warn', '摘要卡已停用': 'mute', '摘要卡待重新審核': 'warn', '待機構確認': 'warn', '待同意': 'warn', '待補件': 'bad', '評估待補件': 'bad', '文件審查中': 'info', '評估中': 'info', '已收治待簽約': 'ok', '待簽約': 'warn', '入住前文件審查': 'info', '入住前確認中': 'info', '待協調': 'warn', '摘要卡審核中': 'info', '摘要卡已開放': 'ok', '已結案': 'mute' };
 export const ASSIGN_TONE = { '尚未轉交': 'mute', '已分配': 'ok', '待分配': 'warn', '未分配（已結案）': 'mute' };
-export const PHASE_NEXT = { '待機構確認': '行政確認申請後，請家屬簽署個人資料同意書', '待同意': '家屬完成同意後，開始收件', '待代理權核實': '代理權核實後授權生效，開始收件', '待補件': '文件齊全後進入文件審查', '評估待補件': '補件確認後重新評估', '文件審查中': '文件確認後進入收治評估', '評估中': '評估通過後（先審後簽）等簽約；先簽後審則進入入住前確認', '已收治待簽約': '簽約後準備入住前文件', '待簽約': '簽約後進入入住前確認', '入住前文件審查': '入住前文件確認後，護理做入住前確認', '入住前確認中': '確認後產生照顧摘要卡草稿', '摘要卡審核中': '摘要卡開放後，照服員可以查看' };
+export const PHASE_NEXT = { '待機構確認': '行政確認申請後，請申請人簽署個人資料同意書', '待同意': '申請人完成同意後，開始收件', '待代理權核實': '代理權核實後授權生效，開始收件', '待補件': '文件齊全後進入文件審查', '評估待補件': '補件確認後重新評估', '文件審查中': '文件確認後進入收治評估', '評估中': '評估通過後（先審後簽）等簽約；先簽後審則進入入住前確認', '已收治待簽約': '簽約後準備入住前文件', '待簽約': '簽約後進入入住前確認', '入住前文件審查': '入住前文件確認後，護理做入住前確認', '入住前確認中': '確認後產生照顧摘要卡草稿', '摘要卡審核中': '摘要卡開放後，照顧服務員可以查看' };
 export const STEP_CLS = { '已完成': 'done', '進行中': 'now', '需重新處理': 'redo', '尚未開始': '' };
 export const STAFF_KINDS = ['confirm', 'handover', 'receipt', 'date', 'sign', 'req', 'req3', 'need', 'close'];
 export const NURSE_KINDS = ['assign', 'review', 'need', 'req', 'assess', 'card', 'habit', 'upload'];
@@ -94,7 +94,8 @@ export const md = s => s ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}` 
 export const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 export const stampDate = s => s && /^\d{4}\/\d{2}\/\d{2}/.test(s) ? s.slice(0, 10).replace(/\//g, '-') : '';
 /* 資料庫的舊文字「長輩」只在顯示時轉成「住民」（HANDOFF 10.10） */
-export const uiT = t => t == null ? '' : String(t).replace(/長輩/g, '住民');
+/* 顯示時轉換舊用詞（資料庫保存的文件清單快照、通知內容維持原文）：長輩→住民；尿管→導尿管（2026/12/01 用詞統一，不動已是「導尿管」的字） */
+export const uiT = t => t == null ? '' : String(t).replace(/長輩/g, '住民').replace(/(?<!導)尿管/g, '導尿管');
 export const filledVal = v => Array.isArray(v) ? v.length > 0 : String(v == null ? '' : v).trim() !== '';
 export const digestOf = d => Object.keys(d || {}).sort().filter(k => filledVal(d[k])).map(k => k + '=' + [].concat(d[k]).join('、')).join('｜');
 const hvStr = v => [].concat(v == null ? [] : v).map(x => String(x).trim()).filter(Boolean).join('、');
@@ -145,7 +146,7 @@ export function createRules(D, { me = null, today } = {}){
   /* 原型從 OCR 結果讀 AI 日期；正式版把它存在版本的 aiDate（document_versions.date_prelim） */
   const aiDate = (it, v) => (v && v.aiDate) || '';
   const prelimDate = (it, v) => aiDate(it, v) || v.userDate || '';
-  const prelimSrc = (it, v) => aiDate(it, v) ? 'AI 辨識' : v.userDate ? '家屬填寫' : '';
+  const prelimSrc = (it, v) => aiDate(it, v) ? 'AI 辨識' : v.userDate ? '申請人填寫' : '';
   const itemDate = (it, v) => v.dateConfirmed || prelimDate(it, v);
   const inValid = (it, c, date) => { if (!isDate(date)) return false; const diff = d2n(c.plannedAdmit) - d2n(date); return diff <= it.validDays && diff >= 0; };
   function checks(it, c){
@@ -402,7 +403,7 @@ export function createRules(D, { me = null, today } = {}){
     add('入住申請已送出', c.createdAt, c.familyId, '', 'apply', c.createdTs);
     add('行政已確認', c.confirmedAt, c.confirmedBy, '', 'confirm', c.confirmedTs);
     add('已轉交護理部門', c.handoverAt, c.handoverBy, '', 'handover', c.handoverTs);
-    (c.assignHist || []).forEach(h => add(h.from ? '承辦護理師已更換' : '護理案件已分配', h.at, h.by, `${h.from ? accName(h.from) + ' → ' : ''}${accName(h.to)}${h.reason ? '（' + h.reason + '）' : ''}`, 'assign', h.ts));
+    (c.assignHist || []).forEach(h => add(h.from ? '主責護理師已更換' : '護理案件已分配', h.at, h.by, `${h.from ? accName(h.from) + ' → ' : ''}${accName(h.to)}${h.reason ? '（' + h.reason + '）' : ''}`, 'assign', h.ts));
     (c.consentHistory || (c.consent ? [{ event: '簽署', at: c.consent.at, by: c.consent.by, signer: c.consent.signer }] : [])).forEach(h => add(h.event === '撤回' ? '資料授權已撤回' : '資料授權已完成', h.at, h.by, h.signer ? '簽署人：' + h.signer : '', 'consent', h.ts));
     caseItems(c.id).forEach(i => {
       const nm = i.name;
@@ -493,15 +494,15 @@ export function createRules(D, { me = null, today } = {}){
         if (!canProcess(c)) return;
         caseItems(c.id).forEach(i => {
           const s = status(i, c);
-          if (nurseCond(i) && isNeeded(i) && !cur(i) && activeStages(c).includes(i.stage) && !(formalReq(i) && !i.req.closedAt)) t.push({ c, tag: '通知', tone: 'warn', what: `護理判定需要：${c.patient.name}｜${i.name}`, why: `${accName(i.needSetBy)} 判斷需要（${i.needNote || '未填依據'}）。系統沒有成功建立自動補件要求，請在案件頁用「要求補件」通知家屬並追蹤`, btn: '處理', go: ['case', c.id] });
-          if (condPending(i) && !nurseCond(i) && activeStages(c).includes(i.stage)) t.push({ c, tag: '要求', tone: 'warn', what: `判斷是否需要：${c.patient.name}｜${i.name}`, why: `視情況繳交，尚未確認：${i.cond || '依個案狀況'}。確認前文件不算齊全，也不會列為家屬缺件`, btn: '判斷', go: ['case', c.id] });
+          if (nurseCond(i) && isNeeded(i) && !cur(i) && activeStages(c).includes(i.stage) && !(formalReq(i) && !i.req.closedAt)) t.push({ c, tag: '通知', tone: 'warn', what: `護理判定需要：${c.patient.name}｜${i.name}`, why: `${accName(i.needSetBy)} 判斷需要（${i.needNote || '未填依據'}）。系統沒有成功建立自動補件要求，請在案件頁用「要求補件」通知申請人並追蹤`, btn: '處理', go: ['case', c.id] });
+          if (condPending(i) && !nurseCond(i) && activeStages(c).includes(i.stage)) t.push({ c, tag: '要求', tone: 'warn', what: `判斷是否需要：${c.patient.name}｜${i.name}`, why: `視情況繳交，尚未確認：${i.cond || '依個案狀況'}。確認前文件不算齊全，也不會列為申請人缺件`, btn: '判斷', go: ['case', c.id] });
           if (s === '待收件') t.push({ c, tag: '收件', tone: 'info', what: `收件核對：${c.patient.name}｜${i.name}`, why: '確認文件是住民本人的資料', btn: '開始核對', go: ['receipt', i.id] });
           if (s === '身分待確認') t.push({ c, tag: '身分', tone: 'bad', what: `身分待確認：${c.patient.name}｜${i.name}`, why: '先前標示身分有疑義，釐清後再核對', btn: '重新核對', go: ['receipt', i.id] });
           if (s === '疑似過期' || s === '初步符合') t.push({ c, tag: '日期', tone: s === '疑似過期' ? 'warn' : 'info', what: `核對日期：${c.patient.name}｜${i.name}`, why: s === '初步符合' ? '系統初步判斷在期限內，仍需您確認文件上的日期' : '日期可能已過期或尚未提供，只需確認文件上的日期', btn: '核對日期', go: ['date', i.id] });
         });
         if (phase(c) === '已收治待簽約') t.push({ c, tag: '簽約', tone: 'ok', what: `記錄簽約結果：${c.patient.name}`, why: '護理已評估可收治，家屬簽約後請記錄', btn: '記錄', go: ['case', c.id] });
         if (phase(c) === '待協調') t.push({ c, tag: '協調', tone: 'warn', what: `協調入住安排：${c.patient.name}`, why: (c.assessment || {}).result === '不符合收治條件' ? '已簽約但不符合收治條件，請協調並通知結果' : '護理評估需要協調，請和家屬討論後記錄結果', btn: '記錄結果', go: ['case', c.id] });
-        if (c.consent){ const od = activeItems(c).filter(i => familyTodo(i, c) && overdue(i, c)); if (od.length) t.push({ c, tag: '逾期', tone: 'bad', what: `補件逾期：${c.patient.name}｜${od.map(i => i.name).join('、')}`, why: '已超過補件期限，請聯絡家屬或再次提醒', btn: '補件追蹤', go: ['followup', ''] }); }
+        if (c.consent){ const od = activeItems(c).filter(i => familyTodo(i, c) && overdue(i, c)); if (od.length) t.push({ c, tag: '逾期', tone: 'bad', what: `補件逾期：${c.patient.name}｜${od.map(i => i.name).join('、')}`, why: '已超過補件期限，請聯絡申請人或再次提醒', btn: '補件追蹤', go: ['followup', ''] }); }
       });
     }
     if (role === 'nurse'){
@@ -511,13 +512,13 @@ export function createRules(D, { me = null, today } = {}){
         caseItems(c.id).filter(i => nurseCond(i) && needAskOpen(i)).forEach(i => t.push({ c, tag: '需求', tone: 'warn', what: `行政請您重新判斷：${c.patient.name}｜${i.name}`, why: `${accName(i.needAsk.by)}：${i.needAsk.note}（目前：${needText(i)}）`, btn: '判斷', go: ['resident', c.id] }));
         caseItems(c.id).forEach(i => { if (status(i, c) === '待護理核對') t.push({ c, tag: '核對', tone: 'info', what: `文件核對：${c.patient.name}｜${i.name}`, why: '對照原始文件，確認或輸入文件內容', btn: '開始核對', go: ['review', i.id] }); });
         const p = phase(c);
-        { const hs = habitState(c); if (['待審核', '有疑義／待確認', '資料已變更，需重新確認'].includes(hs)) t.push({ c, tag: '習慣卡', tone: hs === '有疑義／待確認' ? 'bad' : 'warn', what: `生活與照護習慣卡初審：${c.patient.name}`, why: hs === '資料已變更，需重新確認' ? '家屬重新提交，只需確認變更的項目' : hs === '有疑義／待確認' ? '有疑義尚未處理，完成前不算必要資料審核完成' : '家屬已正式提交，第一階段必要資料，初審完成才能開始收治評估', btn: '開始初審', go: ['resident', c.id] }); }
+        { const hs = habitState(c); if (['待審核', '有疑義／待確認', '資料已變更，需重新確認'].includes(hs)) t.push({ c, tag: '習慣卡', tone: hs === '有疑義／待確認' ? 'bad' : 'warn', what: `生活與照護習慣卡初審：${c.patient.name}`, why: hs === '資料已變更，需重新確認' ? '申請人重新提交，只需確認變更的項目' : hs === '有疑義／待確認' ? '有疑義尚未處理，完成前不算必要資料審核完成' : '申請人已正式提交，第一階段必要資料，初審完成才能開始收治評估', btn: '開始初審', go: ['resident', c.id] }); }
         if (p === '評估中') t.push({ c, tag: '評估', tone: 'info', what: `收治評估：${c.patient.name}`, why: c.assessment && c.assessment.result === '需補充' ? '指定的補件已全部確認，請重新評估' : '評估前文件已全部確認', btn: '開始評估', go: ['assess', c.id] });
         if (c.card && c.card.status === '已開放' && cardChanged(c).length && !c.cardDraft) t.push({ c, tag: '摘要卡', tone: 'warn', what: `摘要卡需要重新審核：${c.patient.name}`, why: `已確認資料有變更：${cardChanged(c).join('、')}`, btn: '更新', go: ['resident', c.id] });
         if (c.cardDraft) t.push({ c, tag: '摘要卡', tone: 'info', what: `審核摘要卡修訂：${c.patient.name}`, why: `第 ${c.cardDraft.v} 版草稿，開放後取代目前版本`, btn: '審核', go: ['card', c.id] });
         if (p === '入住前確認中') t.push({ c, tag: '評估', tone: 'info', what: `入住前護理確認：${c.patient.name}`, why: c.assessment && c.assessment.result === '需補充' ? '指定的補件已全部確認，請重新確認' : '已簽約且文件已全部確認，請確認需要準備的照護資源', btn: '開始確認', go: ['assess', c.id] });
         if (dxPending(c)) t.push({ c, tag: '診斷', tone: 'bad', what: `診斷同步未完成：${c.patient.name}`, why: '病摘逐筆診斷已核對，但個案診斷清單尚未同步；同步完成前摘要卡不能開放', btn: '處理', go: ['resident', c.id] });
-        else if (p === '摘要卡審核中') t.push({ c, tag: '摘要卡', tone: 'info', what: `審核照顧摘要卡：${c.patient.name}`, why: '系統已產生草稿，確認後開放給照服員', btn: '審核', go: ['card', c.id] });
+        else if (p === '摘要卡審核中') t.push({ c, tag: '摘要卡', tone: 'info', what: `審核照顧摘要卡：${c.patient.name}`, why: '系統已產生草稿，確認後開放給照顧服務員', btn: '審核', go: ['card', c.id] });
       });
     }
     if (role === 'admin') Object.values(D.accounts).filter(a => a.status === '待審核').forEach(a => t.push({ what: a.name }));
@@ -537,18 +538,18 @@ export function createRules(D, { me = null, today } = {}){
   function waitingOthers(c){
     const out = [], its = activeItems(c), nurse = me.role === 'nurse';
     if (c.linkStatus !== '已確認') return out;
-    if (!canProcess(c)){ if (consentState(c) === '未簽署' || consentState(c) === '代理權未通過') out.push('等家屬簽署個人資料同意書'); if (consentState(c) === '待代理權核實') out.push(nurse ? '等行政核實代理權（核實前授權不生效）' : '等家屬上傳代理權證明或等您核實'); return out; }
+    if (!canProcess(c)){ if (consentState(c) === '未簽署' || consentState(c) === '代理權未通過') out.push('等申請人簽署個人資料同意書'); if (consentState(c) === '待代理權核實') out.push(nurse ? '等行政核實代理權（核實前授權不生效）' : '等申請人上傳代理權證明或等您核實'); return out; }
     const famN = its.filter(i => familyTodo(i, c)).length;
-    if (consentState(c) === '未簽署' && c.linkStatus === '已確認') out.push('等家屬簽署個人資料同意書');
+    if (consentState(c) === '未簽署' && c.linkStatus === '已確認') out.push('等申請人簽署個人資料同意書');
     if (consentState(c) === '待代理權核實' && nurse) out.push('等行政核實代理權（核實前授權不生效）');
-    if (famN) out.push(`等家屬上傳或補件：${famN} 項`);
-    if (habitFamTodo(c)) out.push('等家屬正式提交生活與照護習慣卡（必填）');
+    if (famN) out.push(`等申請人上傳或補件：${famN} 項`);
+    if (habitFamTodo(c)) out.push('等申請人正式提交生活與照護習慣卡（必填）');
     else if (!nurse && !c.assessment && !habitGate(c)) out.push('等護理完成生活與照護習慣卡初審');
     const condN = its.filter(i => nurseCond(i) && condPending(i)).length;
     if (!nurse){
-      if (assignState(c) === '待分配' && c.linkStatus === '已確認') out.push('等護理主管分配承辦護理師');
+      if (assignState(c) === '待分配' && c.linkStatus === '已確認') out.push('等護理主管分配主責護理師');
       const rv = its.filter(i => status(i, c) === '待護理核對').length; if (rv) out.push(`等護理核對文件：${rv} 項`);
-      if (condN) out.push(`等護理判斷是否需要：${condN} 項（待護理判斷，不算家屬缺件）`);
+      if (condN) out.push(`等護理判斷是否需要：${condN} 項（待護理判斷，不算申請人缺件）`);
       const p = phase(c); if (['評估中', '入住前確認中'].includes(p)) out.push('等護理評估'); if (p === '摘要卡審核中') out.push('等護理審核照顧摘要卡');
     } else {
       const rc = its.filter(i => ['待收件', '身分待確認', '疑似過期', '初步符合'].includes(status(i, c))).length; if (rc) out.push(`等行政收件或核對日期：${rc} 項`);
@@ -567,7 +568,7 @@ export function createRules(D, { me = null, today } = {}){
     Object.values(D.cases).filter(canProcess).forEach(c => activeItems(c).filter(i => familyTodo(i, c) || ['開啟中', '已逾期'].includes(reqState(i, c))).forEach(i => { const fam = familyTodo(i, c); rows.push({ c, i, st: status(i, c), fam, due: dueOf(i, c), od: fam && overdue(i, c) }); }));
     return rows.sort((a, b) => (b.od - a.od) || String(a.due || '9').localeCompare(String(b.due || '9')));
   }
-  /* 照服員：開放給自己的住民（已開放或已停用） */
+  /* 照顧服務員：開放給自己的住民（已開放或已停用） */
   const myResidents = () => Object.values(D.cases).filter(c => !c.closed && c.card && ['已開放', '已停用'].includes(c.card.status) && (c.card.caregivers || []).includes(me.id));
 
   return {

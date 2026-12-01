@@ -31,7 +31,7 @@ afterAll(async () => {
 describe('開放摘要卡（open_care_card）', () => {
   it('只有承辦護理師；至少一位照服員，而且必須是照服員', async () => {
     const args = { p_case: C, p_draft_v: null, p_content: content, p_basis: basis, p_caregivers: [ID.care] };
-    expect((await staff.rpc('open_care_card', args)).error?.message).toMatch(/承辦護理師/);
+    expect((await staff.rpc('open_care_card', args)).error?.message).toMatch(/主責護理師/);
     expect((await nurse2.rpc('open_care_card', args)).error?.message).toMatch(/負責護理師/);
     expect((await nurse.rpc('open_care_card', { ...args, p_caregivers: [] })).error?.message).toMatch(/至少選一位/);
     expect((await nurse.rpc('open_care_card', { ...args, p_caregivers: [ID.nurse2] })).error?.message).toMatch(/照顧服務員/);

@@ -3,15 +3,15 @@
  *
  * 網址：
  *   護理  care-summary.html?case=<id>    審核並開放（第一次或修訂草稿）；已開放後：狀態、修訂內容、停用、重新開放、歷史版本
- *   照服員 care-summary.html?case=<id>   看摘要卡（只能查看；欄位標題可切換中文、Bahasa Indonesia、Tiếng Việt）
- *         照服員的住民清單在 dashboard.html（階段 3）
+ *   照顧服務員 care-summary.html?case=<id>   看摘要卡（只能查看；欄位標題可切換中文、Bahasa Indonesia、Tiếng Việt）
+ *         照顧服務員的住民清單在 dashboard.html（階段 3）
  *   from=home：從工作清單進來
  *
  * 資料：
  *   護理：get_case_models（判斷規則）＋ case_cards（草稿與歷史版本的完整內容）；寫入走 RPC（migrations/…000031_care_cards.sql）。
- *   照服員：Edge Function care-card——照服員讀不到案件其他資料，伺服器端用同一份規則算出「依據已變更」的欄位，只回傳摘要卡。
+ *   照顧服務員：Edge Function care-card——照顧服務員讀不到案件其他資料，伺服器端用同一份規則算出「依據已變更」的欄位，只回傳摘要卡。
  * 摘要卡內容由 rules/card.js（原型 cardFromData、buildCard）產生；依據快照由 rules/core.js cardBasis 產生，
- * 之後依據有實質變更時（cardChanged），照服員畫面受影響欄位改顯示「請問護理站」。 */
+ * 之後依據有實質變更時（cardChanged），照顧服務員畫面受影響欄位改顯示「請問護理站」。 */
 import { bootPage } from '../page.js';
 import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel, toStamp } from './services/model.js';
@@ -64,23 +64,23 @@ function reviewForm({ main, R, D, c }, back, CR, draft, live){
   const carers = Object.values(D.accounts).filter(a => a.role === 'care' && a.status === '啟用');
   const hs = R.habitState(c), hd = (c.habitReview || {}).done;
   main.innerHTML = `${back}<h1>${draft ? `修訂照顧摘要卡（第 ${card.v} 版）` : '審核照顧摘要卡'}：${esc(c.patient.name)}</h1>${draft ? `<div class="notice info" style="margin-bottom:12px">開放後，第 ${live ? live.v : ''} 版會標示為「已取代」並保留在歷史紀錄。<button type="button" class="btn sm" id="cardDiscard">放棄這次修訂</button></div>` : ''}
-  ${purpose('系統已用確認過的資料產生草稿。請補充或修改，選好要給照服員看的用藥安全提示，再開放給照服員。<strong>摘要卡不能取代醫囑或給藥紀錄。</strong>')}
+  ${purpose('系統已用確認過的資料產生草稿。請補充或修改，選好要給照顧服務員看的用藥安全提示，再開放給照顧服務員。<strong>摘要卡不能取代醫囑或給藥紀錄。</strong>')}
   <form class="grid2" id="cardForm" novalidate>
     <div class="stack">
       <div class="card stack"><h2>區塊 A：健康與照護重點</h2><p class="small muted">由護理確認過的文件內容與評估帶入。未確認的 AI 辨識內容不會出現在這裡。</p>
         ${CARD_A.map(([k, label, src]) => `<label class="f"><span>${label} ${srcTag(src)}${!card[k] ? ' ' + pill('待確認', 'warn') : ''}</span><textarea name="${k}" rows="2">${esc(card[k] || '')}</textarea></label>`).join('')}</div>
-      <div class="card stack"><h2>區塊 B：生活與個人偏好</h2>${hs === '審核完成' ? `<div class="notice ok small" id="cardHabitNote">已沿用審核完成的習慣卡（家屬第 ${hd.rev} 次修改，${esc(R.accName(hd.by))} ${esc(hd.at)} 審核完成），不需要重新審核習慣卡。</div>` : hs === '尚未填寫' ? '' : `<div class="notice warn small" id="cardHabitNote">習慣卡目前為「${esc(hs)}」，以下內容仍是家屬提供、尚未完成初審。不影響開放摘要卡，但請留意。</div>`}<p class="small muted">來自家屬填寫並正式提交的「生活與照護習慣卡」${(R.habitSub(c) || {}).at ? `（最後提交 ${esc(R.habitSub(c).at)}）` : ''}。照服員畫面會標示「家屬提供之生活資訊」。可以精簡文字，但不要把醫療判斷寫在這裡。</p>
+      <div class="card stack"><h2>區塊 B：生活與個人偏好</h2>${hs === '審核完成' ? `<div class="notice ok small" id="cardHabitNote">已沿用審核完成的習慣卡（申請人第 ${hd.rev} 次修改，${esc(R.accName(hd.by))} ${esc(hd.at)} 審核完成），不需要重新審核習慣卡。</div>` : hs === '尚未填寫' ? '' : `<div class="notice warn small" id="cardHabitNote">習慣卡目前為「${esc(hs)}」，以下內容仍是家屬提供、尚未完成初審。不影響開放摘要卡，但請留意。</div>`}<p class="small muted">來自申請人填寫並正式提交的「生活與照護習慣卡」${(R.habitSub(c) || {}).at ? `（最後提交 ${esc(R.habitSub(c).at)}）` : ''}。照顧服務員畫面會標示「家屬提供之生活資訊」。可以精簡文字，但不要把醫療判斷寫在這裡。</p>
         ${CARD_B.map(([k, label]) => `<label class="f"><span>${label} ${srcTag('fam')}</span><textarea name="${k}" rows="2">${esc(card[k] || (k === 'famNote' && card.habit ? card.habit : ''))}</textarea></label>`).join('')}</div></div>
     <div class="stack">
       ${(card.pending || []).length ? `<div class="card stack" style="border-color:var(--bad)"><h2>資料差異（待確認）</h2><p class="small">家屬提供的內容和已確認資料不一致。<strong>已確認資料不會被覆蓋</strong>。請和家屬或醫院確認；確認前建議在摘要卡顯示為待確認資訊。</p>
         ${card.pending.map((pd, n) => `<div class="notice warn small"><strong>${esc(pd.label)}</strong>：已確認「${esc(pd.conf)}」；家屬提供「${esc(pd.fam)}」<label class="choice" style="margin-top:6px"><input type="checkbox" name="pend-${n}" ${pd.show !== false ? 'checked' : ''}><span>在摘要卡顯示為「待確認資訊」</span></label></div>`).join('')}</div>` : ''}
-      <div class="card stack"><h2>給照服員看的用藥安全提示</h2><p class="small muted">照服員看不到完整用藥清單和劑量，只會看到您勾選或填寫的提示。</p>
+      <div class="card stack"><h2>給照顧服務員看的用藥安全提示</h2><p class="small muted">照顧服務員看不到完整用藥清單和劑量，只會看到您勾選或填寫的提示。</p>
         ${opts.map(h => `<label class="choice"><input type="checkbox" name="hint" value="${esc(h)}" ${card.hints.includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('') || '<p class="small muted">依確認的用藥，沒有建議的提示。</p>'}
         <label class="f">其他提示（選填）<input type="text" name="hintExtra"></label></div>
-      <fieldset class="card stack" data-req><legend style="font-weight:700;font-size:1.1rem">開放給哪些照服員（至少一位）</legend>
-        ${carers.map(n => `<label class="choice"><input type="checkbox" name="cg" value="${esc(n.id)}" ${(card.caregivers || []).includes(n.id) ? 'checked' : ''}><span>${esc(n.name)}</span></label>`).join('') || '<p class="small muted">目前沒有啟用中的照服員帳號。</p>'}
+      <fieldset class="card stack" data-req><legend style="font-weight:700;font-size:1.1rem">開放給哪些照顧服務員（至少一位）</legend>
+        ${carers.map(n => `<label class="choice"><input type="checkbox" name="cg" value="${esc(n.id)}" ${(card.caregivers || []).includes(n.id) ? 'checked' : ''}><span>${esc(n.name)}</span></label>`).join('') || '<p class="small muted">目前沒有啟用中的照顧服務員帳號。</p>'}
       <div class="err" id="cardErr" role="alert"></div>
-      <button type="submit" class="btn primary big">${draft ? '開放新版本給照服員' : '確認並開放給照服員'}</button>
+      <button type="submit" class="btn primary big">${draft ? '開放新版本給照顧服務員' : '確認並開放給照顧服務員'}</button>
     </fieldset></div>
   </form>`;
   const f = main.querySelector('#cardForm'), err = m => { main.querySelector('#cardErr').textContent = m; };
@@ -96,13 +96,13 @@ function reviewForm({ main, R, D, c }, back, CR, draft, live){
     out.layout = 2; out.pending = (card.pending || []).map((pd, n) => Object.assign({}, pd, { show: !!d.get('pend-' + n) })); delete out.habit;
     out.hints = d.getAll('hint'); const ex = String(d.get('hintExtra') || '').trim(); if (ex) out.hints.push(ex);
     const caregivers = d.getAll('cg');
-    if (!caregivers.length) return err('請至少選一位照服員');
+    if (!caregivers.length) return err('請至少選一位照顧服務員');
     for (const k of ['status', 'v', 'caregivers', 'by', 'at', 'basis', 'why']) delete out[k];
     out.habitReviewRef = { state: R.habitState(c), rev: ((c.habitReview || {}).done || {}).rev || null };
     btn.disabled = true;
     const { error } = await supabase().rpc('open_care_card', { p_case: c.id, p_draft_v: draft ? draft.v : null, p_content: out, p_basis: R.cardBasis(c), p_caregivers: caregivers });
     if (error){ btn.disabled = false; return err('開放失敗：' + errText(error) + '。您填的內容還在，請再試一次。'); }
-    done('已開放給照服員', 'dashboard.html');
+    done('已開放給照顧服務員', 'dashboard.html');
   });
 }
 
@@ -112,10 +112,10 @@ function managePage({ main, R, c, cards }, back, CR, live){
   main.innerHTML = `${back}<h1>照顧摘要卡：${esc(c.patient.name)}</h1>
   <div class="card stack" id="cardBox"><p>目前：第 ${live.v} 版　${pill(live.status, live.status === '已開放' ? 'ok' : 'mute')}${ch.length ? ' ' + pill('待重新審核', 'warn') : ''}　審核：${esc(R.accName(live.opened_by))}，${esc(toStamp(live.opened_at) || '')}　開放給 ${esc(names(live.caregivers))}</p>
     ${live.status === '已停用' ? `<p class="small muted">停用：${esc(toStamp(live.end_at) || '')}　${esc(live.end_note || '')}</p>` : ''}
-    ${ch.length ? `<div class="notice warn">摘要卡依據的已確認資料有變更：<strong>${esc(ch.join('、'))}</strong>。照服員畫面已將這些欄位改為「請問護理站」，請按「修訂內容」產生新版本並審核。</div>` : ''}
+    ${ch.length ? `<div class="notice warn">摘要卡依據的已確認資料有變更：<strong>${esc(ch.join('、'))}</strong>。照顧服務員畫面已將這些欄位改為「請問護理站」，請按「修訂內容」產生新版本並審核。</div>` : ''}
     ${c.closed ? '' : `<div class="row"><button type="button" class="btn" id="cardRevise">修訂內容（產生新版本）</button>${live.status === '已開放' ? '<button type="button" class="btn danger" id="cardStop">停用摘要卡</button>' : '<button type="button" class="btn" id="cardResume">重新開放</button>'}</div>`}
     ${hist.length ? `<details><summary class="small">歷史版本（${hist.length}）</summary>${hist.slice().reverse().map(h => `<p class="small">第 ${h.v} 版　${pill(h.status, 'mute')}　${esc(R.accName(h.opened_by))} 審核，${esc(toStamp(h.opened_at) || '')} 開放，${esc(toStamp(h.end_at) || '')} ${esc(h.status)}${h.end_note ? '：' + esc(h.end_note) : ''}</p>`).join('')}</details>` : ''}
-    <p class="small muted">照服員看到的內容：區塊 A 健康與照護重點、區塊 B 家屬提供之生活資訊、用藥安全提示；看不到原始文件、證件、契約與費用。</p>
+    <p class="small muted">照顧服務員看到的內容：區塊 A 健康與照護重點、區塊 B 家屬提供之生活資訊、用藥安全提示；看不到原始文件、證件、契約與費用。</p>
   </div>`;
   /* 修訂：由已確認資料帶入的欄位重新產生；護理自行填寫的照護提醒、提示與開放對象沿用舊版，仍須重新審核（原型 card-revise） */
   main.querySelector('#cardRevise')?.addEventListener('click', async e => {
@@ -126,7 +126,7 @@ function managePage({ main, R, c, cards }, back, CR, live){
     done('已建立新版本草稿，請審核後開放');
   });
   main.querySelector('#cardStop')?.addEventListener('click', () => modal({ title: '停用照顧摘要卡', ok: '停用', danger: true,
-    body: '<p>停用後，照服員會看到「已停用，請問護理站」，不會再看到內容。</p><label class="f" data-req>原因<input type="text" id="stNote" placeholder="例：住民轉院，內容需重新評估"></label>',
+    body: '<p>停用後，照顧服務員會看到「已停用，請問護理站」，不會再看到內容。</p><label class="f" data-req>原因<input type="text" id="stNote" placeholder="例：住民轉院，內容需重新評估"></label>',
     onOk: async host => { const n = host.querySelector('#stNote').value.trim(); if (!n) return '請填寫原因';
       const { error } = await supabase().rpc('stop_care_card', { p_case: c.id, p_note: n });
       if (error) return '停用失敗：' + errText(error); done('已停用'); return ''; } }));
@@ -143,7 +143,7 @@ function managePage({ main, R, c, cards }, back, CR, live){
   });
 }
 
-/* ========== 照服員：看摘要卡（原型 careCard） ========== */
+/* ========== 照顧服務員：看摘要卡（原型 careCard） ========== */
 let careLang = 'zh';
 async function careCard({ main }, caseId){
   const { data, error } = await supabase().functions.invoke('care-card', { body: { case_id: caseId } });

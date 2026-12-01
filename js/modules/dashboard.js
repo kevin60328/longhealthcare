@@ -6,7 +6,7 @@
  *          dashboard.html?view=notices   通知（familyNotices；打開即標為已讀）
  *   行政   dashboard.html[?tab=done]     今天要處理的事＋個案資料夾（staffHome）；tab=done 已完成工作
  *   護理   dashboard.html[?tab=done]     我的工作清單＋個案資料夾（nurseHome）
- *   照服員 dashboard.html                我的住民（viewCare）
+ *   照顧服務員 dashboard.html                我的住民（viewCare）
  *
  * 規則全部在 rules/core.js（與原型逐行對照並有對照測試）；這裡只負責畫面。
  * 待辦按鈕會連到其他頁面（documents.html 等），那些頁面在之後的階段完成。
@@ -112,7 +112,7 @@ function workHome(ctx){
   let head;
   if (nurse){
     const waitN = M.canAssignNurse ? Object.values(D.cases).filter(c => R.assignState(c) === '待分配').length : 0;
-    head = `<h1>我的工作清單</h1><p class="lead">只列出指派給您的住民。</p>${tabs}${waitN ? `<div class="notice warn row between" style="margin-bottom:12px"><span>有 ${waitN} 件案件等待分配承辦護理師</span><a class="btn sm primary" href="cases.html?view=assign">前往案件分配</a></div>` : ''}`;
+    head = `<h1>我的工作清單</h1><p class="lead">只列出指派給您的住民。</p>${tabs}${waitN ? `<div class="notice warn row between" style="margin-bottom:12px"><span>有 ${waitN} 件案件等待分配主責護理師</span><a class="btn sm primary" href="cases.html?view=assign">前往案件分配</a></div>` : ''}`;
   } else {
     const cnt = tag => t.filter(x => x.tag === tag).length, fu = R.followupRows(), famOd = fu.filter(r => r.od).length;
     head = `<h1>今天要處理的事</h1><p class="lead">依個案分組（以案件編號區分，同名也不會合併）。展開個案即可看到本階段待辦、等待其他角色的事項與已完成工作。</p>${tabs}
@@ -121,7 +121,7 @@ function workHome(ctx){
       <div class="tile ${cnt('收件') + cnt('身分') ? 'alert' : ''}"><div class="n">${cnt('收件') + cnt('身分')}</div>件收件待核對</div>
       <div class="tile ${cnt('日期') ? 'alert' : ''}"><div class="n">${cnt('日期')}</div>件日期待核對</div>
       <div class="tile ${cnt('要求') ? 'alert' : ''}"><div class="n">${cnt('要求')}</div>項條件式文件待確認</div>
-      <a class="tile ${famOd ? 'alert' : ''}" href="documents.html?view=followup&from=home"><div class="n">${fu.length}</div>項等家屬補件${famOd ? `（${famOd} 項逾期）` : ''} →</a>
+      <a class="tile ${famOd ? 'alert' : ''}" href="documents.html?view=followup&from=home"><div class="n">${fu.length}</div>項等申請人補件${famOd ? `（${famOd} 項逾期）` : ''} →</a>
     </div>`;
   }
   main.innerHTML = head + conflictsCard(ctx.conflicts) + caseFolders(ctx, t);
@@ -175,7 +175,7 @@ function bindFolders({ main }, rerender){
   if (s) s.addEventListener('change', () => { store.sset('wbSort', s.value); rerender(); main.querySelector('#wbSort').focus(); });
 }
 
-/* ========== 照服員：我的住民 ========== */
+/* ========== 照顧服務員：我的住民 ========== */
 async function careHome(main){
   const { data, error } = await supabase().rpc('my_care_residents');
   if (error) throw error;
@@ -189,7 +189,7 @@ function conflictsCard(list){
   if (!list || !list.length) return '';
   const fmt = iso => new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
   return `<div class="card hero warn stack" id="conflictCard" style="margin-bottom:12px"><h2 style="margin:0">住民資料待確認（${list.length}）</h2>
-    <p class="small" style="margin:0">家屬送出入住申請時，身分證字號已有住民資料但姓名或生日不同，<strong>申請沒有建立</strong>。請電話聯絡申請人確認後，填寫處理說明。</p>
+    <p class="small" style="margin:0">申請人送出入住申請時，身分證字號已有住民資料但姓名或生日不同，<strong>申請沒有建立</strong>。請電話聯絡申請人確認後，填寫處理說明。</p>
     <div class="tbl-wrap"><table><thead><tr><th>送出時間</th><th>申請人</th><th>申請時填寫</th><th>系統既有資料</th><th></th></tr></thead><tbody>${list.map(x => `<tr data-conflict="${x.id}">
       <td class="small mono">${esc(fmt(x.created_at))}</td>
       <td>${esc(x.family?.name || '')}<br><span class="small mono">${esc(x.family?.phone || '')}</span></td>

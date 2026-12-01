@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createRules } from '../../js/modules/rules/core.js';
+import { reword } from './wording.js';
 
 const F = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/parity.json.gz', import.meta.url))));
 const pickT = x => ({ kind: x.kind || null, cid: x.c ? x.c.id : null, tag: x.tag || null, tone: x.tone || null, what: x.what, why: x.why || null, btn: x.btn || null, go: x.go || null });
@@ -44,7 +45,8 @@ describe(`原型 v18 規則對照（${F.scenarios.length} 個情境，基準日 
     it(`#${n} ${s.input.c.patient.name}（${s.out.case.phase}）`, () => {
       /* 規則可能改動輸入（原型也是），每次用一份新的複本 */
       const input = JSON.parse(JSON.stringify(s.input));
-      expect(compute(input)).toEqual(s.out);
+      /* 2026/12/01 用詞統一：原型的文字先換成新用詞再比對（邏輯仍須完全相同，見 wording.js） */
+      expect(compute(input)).toEqual(reword(s.out));
     });
   });
 });

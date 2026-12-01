@@ -28,7 +28,7 @@ test('案件詳情（T-D）：基本資料、文件表格、處理歷程、處�
   await page.locator('#caseRows').getByRole('link', { name: '查看' }).click();
   await expect(page.getByRole('heading', { name: '吳月娥' })).toBeVisible();
   await expect(page.locator('.lead')).toContainText('摘要卡已開放');
-  await expect(page.locator('#assignInfo')).toContainText('舊流程已有承辦護理師，原始分配時間未記錄');
+  await expect(page.locator('#assignInfo')).toContainText('舊流程已有主責護理師，原始分配時間未記錄');
   await expect(page.locator('#docTable tr.cat')).toHaveCount(6);
   await expect(page.locator('#timeline summary')).toContainText('處理歷程');
   expect(await currentTab(page)).toBe('cases');
