@@ -117,7 +117,16 @@ function applyPreview({ main, me, org }){
   onSubmit(form, async () => {
     err.textContent = '送出中，請稍候…';
     const { data, error } = await supabase().rpc('create_application', { p_token: v.token, p_name: v.pname, p_nid: v.nid, p_birth: v.birth, p_relation: v.relation, p_hospital: v.hospital, p_admit: v.admit });
-    if (error){ v.lastError = '送出失敗：' + errText(error) + '。申請尚未建立，您填的資料都還在，請再按一次「確認送出」。'; draft.set(v); err.textContent = v.lastError; return; }
+    /* 送出失敗：
+     *   P0001＝資料庫的業務規則擋下（例如這位住民已有進行中的申請，migrations/…000037），重按也不會成功，直接顯示原因
+     *   23505＝兩人同時送出同一位住民，資料庫保險只讓一筆成立（cases_one_open_per_resident）
+     *   其他（網路等）＝可以再按一次 */
+    if (error){
+      v.lastError = error.code === 'P0001' ? errText(error) + '。'
+        : error.code === '23505' ? '這位住民已有其他人提出、尚在處理中的入住申請，不能重複申請。如有疑問請聯絡本中心。'
+        : '送出失敗：' + errText(error) + '。申請尚未建立，您填的資料都還在，請再按一次「確認送出」。';
+      draft.set(v); err.textContent = v.lastError; return;
+    }
     /* 使用者決定：同一身分證字號已有資料、內容不同時不建立申請，請聯絡機構，並通知行政處理 */
     if (data.status === 'resident_conflict'){
       v.lastError = '這個身分證字號已有資料且內容不同，請聯絡機構確認。申請尚未建立；本中心承辦人已收到通知，會與您聯絡。';

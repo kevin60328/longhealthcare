@@ -65,9 +65,20 @@ describe('提出入住申請（create_application）', () => {
     expect(count).toBe(1);
   });
 
-  it('同一身分證字號、姓名生日相同：沿用同一位住民', async () => {
+  /* 同一位住民同時只能有一筆進行中的申請（000037，使用者 2026/12/01 決定）；結案後可以重新申請，並沿用同一位住民 */
+  it('同一位住民已有進行中的申請：別人申請擋下且不透露編號；自己重複申請告知編號；結案後可以重新申請', async () => {
     const nid = newNid();
     const r1 = await apply(A.db, { p_nid: nid }); made.push(r1.data.case_id);
+    const other = await apply(B.db, { p_nid: nid });
+    expect(other.error?.message).toMatch(/已有其他人提出/);
+    expect(other.error?.message).not.toContain(r1.data.no);
+    const again = await apply(A.db, { p_nid: nid });
+    expect(again.error?.message).toContain(r1.data.no);
+    /* 資料庫保險：直接新增第二筆未結案的案件也會被擋 */
+    const { data: c1 } = await service().from('cases').select('resident_id').eq('id', r1.data.case_id).single();
+    expect((await service().from('cases').insert({ no: 'X-' + Date.now(), family_id: B.id, relation: '女兒', resident_id: c1.resident_id, flow_mode: '先審後簽', link_status: '待確認' })).error?.message).toMatch(/cases_one_open_per_resident/);
+    /* 結案後，另一位申請人可以重新申請，沿用同一位住民 */
+    await service().from('cases').update({ closed_at: new Date().toISOString(), closed_title: '測試結案' }).eq('id', r1.data.case_id);
     const r2 = await apply(B.db, { p_nid: nid }); made.push(r2.data.case_id);
     expect(r2.data.status).toBe('ok');
     const { data } = await service().from('cases').select('resident_id').in('id', [r1.data.case_id, r2.data.case_id]);

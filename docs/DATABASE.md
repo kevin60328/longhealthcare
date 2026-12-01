@@ -94,7 +94,7 @@
 畫面以外（直接呼叫 API、寫錯程式）也擋得住，`tests/rls/basic.test.js` 逐項測試：
 
 - 指向不存在的資料（所有外鍵，包含「文件第幾版」「第幾次提交」）
-- 同一身分證字號建立第二位住民；同一案件同一種文件建立兩次；同一文件同時有兩筆開啟中的補件
+- 同一身分證字號建立第二位住民；同一位住民同時有兩筆未結案的案件（`cases_one_open_per_resident`，000037）；同一案件同一種文件建立兩次；同一文件同時有兩筆開啟中的補件
 - 直接修改 `cases.nurse_id`、新案件直接指定承辦護理師
 - 分配給非護理人員、更換承辦人沒有填原因
 - 摘要卡開放給照服員以外的人
@@ -109,7 +109,7 @@
 |---|---|---|
 | 2 | `record_login`、`update_my_phone`、`password_changed` | 帳號 |
 | 3 | `mark_notices_read`、`set_notify_email` | 通知 |
-| 4 | `create_application` | 住民（同身分證字號不同資料 → 不建立，寫 `resident_conflicts`）＋案件＋文件＋核對項目＋申請確認通知＋操作紀錄；同一申請識別碼不重複建立 |
+| 4 | `create_application` | 住民（同身分證字號不同資料 → 不建立，寫 `resident_conflicts`；資料相同但這位住民已有未結案的案件 → 不建立，000037）＋案件＋文件＋核對項目＋申請確認通知＋操作紀錄；同一申請識別碼不重複建立 |
 | 4 | `sign_consent`、`withdraw_consent`、`decline_consent` | 個資同意；非本人簽署時加入代理權證明文件 |
 | 4 | `save_contacts`、`save_habit_section`、`submit_habit`、`resend_apply_mail` | 聯絡人、習慣卡、申請確認通知 |
 | 4 | `resolve_resident_conflict` | 行政處理住民資料不一致 |

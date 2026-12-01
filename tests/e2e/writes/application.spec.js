@@ -152,6 +152,23 @@ test('同一身分證字號已有不同的住民資料：擋下並說明；行�
   await expect(page.locator('#conflictCard tr').filter({ hasText: '別的名字' })).toHaveCount(0);
 });
 
+test('同一位住民已有別人提出的進行中申請：擋下並說明，不透露對方的申請編號（000037）', async ({ page }) => {
+  const svc = service();
+  const { data: c1 } = await svc.from('cases').select('no, residents(nid, name, birth)').eq('no', 'C-0001').single();
+  const fam = await tempFamily('dup');
+  await login(page, fam.email, { portal: 'applicant', password: PW });
+  await page.goto('/application.html?view=apply');
+  await fillApply(page, { name: c1.residents.name, nid: c1.residents.nid, birth: c1.residents.birth });
+  await page.getByRole('button', { name: '下一步：確認申請資料' }).click();
+  await page.getByRole('button', { name: '確認送出' }).click();
+  await expect(page.locator('#apErr')).toContainText('這位住民已有其他人提出、尚在處理中的入住申請');
+  await expect(page.locator('#apErr')).not.toContainText('C-0001');
+  await expect(page.locator('#apErr')).not.toContainText('請再按一次');
+  await expect(page).toHaveURL(/view=preview$/);
+  const { count } = await svc.from('cases').select('id', { count: 'exact', head: true }).eq('family_id', fam.id);
+  expect(count).toBe(0);
+});
+
 test('監護人簽署：待代理權核實，畫面提示先上傳監護宣告裁定書', async ({ page }) => {
   const fam = await tempFamily('proxy');
   await login(page, fam.email, { portal: 'applicant', password: PW });
