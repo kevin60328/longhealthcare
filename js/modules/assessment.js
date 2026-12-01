@@ -16,7 +16,7 @@
 import { bootPage } from '../page.js';
 import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel, toStamp } from './services/model.js';
-import { openFile, OCR_TYPES } from './services/files.js';
+import { openFile, OCR_TYPES, fileViewHtml } from './services/files.js';
 import { syncReqMails } from './mail-ui.js';
 import { esc, pill, toast, modal, purpose, errText, setFlash } from '../ui.js';
 import { timelineCard } from './family-ui.js';
@@ -432,7 +432,8 @@ async function reviewPage(ctx){
 }
 async function hydrate(main, it){
   for (const el of main.querySelectorAll('[data-file]')){
-    try { const r = await openFile(el.dataset.file, Number(el.dataset.v)); el.outerHTML = !r.url ? '<p>沒有檔案</p>' : /^image\//.test(r.mime) && !/hei[cf]/.test(r.mime) ? `<img src="${esc(r.url)}" alt="${esc(it.name)}原始文件">` : `<p style="font-family:var(--font)">PDF 文件：<a href="${esc(r.url)}" target="_blank" rel="noopener">開啟檔案</a>（連結 10 分鐘內有效）</p>`; }
+    /* 照片直接顯示；PDF 嵌在左邊，和右邊的核對欄位左右對照（多頁照片合併成的 PDF 也一樣，services/files.js fileViewHtml） */
+    try { const r = await openFile(el.dataset.file, Number(el.dataset.v)); el.outerHTML = !r.url ? '<p>沒有檔案</p>' : fileViewHtml(r, it.name + '原始文件'); }
     catch (e){ el.textContent = '無法開啟檔案：' + errText(e); }
   }
 }

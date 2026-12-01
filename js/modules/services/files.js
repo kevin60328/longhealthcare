@@ -46,6 +46,45 @@ export async function uploadFile(caseId, docKey, nextV, file){
   return { path, name: file.name };
 }
 
+/* ===== 多頁照片合併成一個 PDF（2026/12/01 使用者決定：做法 A） =====
+ * 為什麼：每份文件一個版本只有一個檔案（資料庫與 AI 辨識都依這個設計），但身分證正反面、多頁的出院病摘，
+ * 家屬通常是用手機一頁一頁拍照。這裡在瀏覽器把多張照片依順序合成一個多頁 PDF，再當成一個檔案上傳；後台不用改。
+ * 每頁先縮小（長邊最多 2000 像素、JPEG 品質 0.85，文字仍清楚），放在 A4 頁面（橫的照片用橫向頁面）。
+ * pdf-lib 只在真的要合併時才載入，不影響一般頁面的載入速度。 */
+export const MAX_PAGES = 20;
+export async function mergeImagesToPdf(files, baseName){
+  const { PDFDocument } = await import('pdf-lib');
+  const pdf = await PDFDocument.create();
+  for (const [n, f] of files.entries()){
+    let bmp;
+    try { bmp = await createImageBitmap(f); }
+    catch { throw new Error(`第 ${n + 1} 頁「${f.name}」這種照片格式無法合併，請改用 JPG 或 PNG（iPhone 可在「設定 › 相機 › 格式」選「最相容」）`); }
+    const s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+    if (!blob) throw new Error(`第 ${n + 1} 頁「${f.name}」無法處理，請重新拍攝或改用其他照片`);
+    const img = await pdf.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+    const [pw, ph] = img.width > img.height ? [842, 595] : [595, 842];      // A4（點）
+    const m = 18, k = Math.min((pw - 2 * m) / img.width, (ph - 2 * m) / img.height), w = img.width * k, h = img.height * k;
+    pdf.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+  }
+  const file = new File([await pdf.save()], `${baseName}（${files.length} 頁）.pdf`, { type: 'application/pdf' });
+  if (file.size > MAX_SIZE) throw new Error('合併後超過 20 MB，請減少頁數，或分成幾份上傳');
+  return file;
+}
+
+/* 檢視原始檔案的畫面（行政收件、護理核對、文件頁共用）：
+ * 照片直接顯示；PDF 嵌在頁面上（瀏覽器內建的 PDF 檢視器），可以和右邊的核對欄位左右對照，另附「在新分頁開啟」；
+ * 瀏覽器無法顯示的格式（例如 HEIC）只給連結。r 是 openFile 的回傳值。 */
+export function fileViewHtml(r, alt){
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const open = `<a href="${esc(r.url)}" target="_blank" rel="noopener">在新分頁開啟</a>（連結 10 分鐘內有效）`;
+  if (/^image\//.test(r.mime) && !/hei[cf]/.test(r.mime)) return `<img src="${esc(r.url)}" alt="${esc(alt)}">`;
+  if (r.mime === 'application/pdf') return `<iframe class="pdfview" src="${esc(r.url)}" title="${esc(alt)}（PDF）"></iframe><p class="small" style="font-family:var(--font);margin:6px 0 0">PDF 文件：${open}</p>`;
+  return `<p style="font-family:var(--font)">檔案（${esc(r.mime || '未知格式')}，瀏覽器無法直接顯示）：${open}</p>`;
+}
+
 /* 開啟某份文件某個版本的檔案：回傳 { url, mime, name, removed }；沒有檔案時 url 為空 */
 export async function openFile(docDbId, v){
   const { data, error } = await supabase().rpc('open_document_file', { p_doc: docDbId, p_v: v });

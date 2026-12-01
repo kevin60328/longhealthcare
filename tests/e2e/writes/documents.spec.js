@@ -4,6 +4,7 @@
  * 用暫時家屬帳號（e2e-…@example.com）提出申請；上傳 reference/sample_docs 的模擬文件圖片。測試結束後自動清除（含檔案）。 */
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { PDFDocument } from 'pdf-lib';
 import { login, service, env } from '../helpers.js';
 
 const PW = 'Temp-pass-0001';
@@ -91,6 +92,48 @@ test('家屬上傳 → 行政收件核對 → 要求補件 → Email 模擬寄�
   await expect(rq).toContainText('原因：影本不清楚（請拍清楚一點）');
   await expect(rq).toContainText('Email 通知：模擬已寄送（測試環境未實際寄出）');
   await expect(page.locator('#todoHero .todo').filter({ hasText: '住民身分證明文件' })).toContainText('需要重新上傳：影本不清楚（請拍清楚一點）');
+});
+
+/* 多頁照片（2026/12/01 使用者決定：做法 A）：身分證正反面一張一張加入 → 調整頁序 → 送出時合併成一個 2 頁的 PDF → 行政收件頁直接顯示 PDF */
+test('多頁照片：逐張加入、調整頁序 → 合併成一份 PDF 上傳 → 行政收件頁直接顯示', async ({ page }) => {
+  const f = await readyCase();
+  await login(page, f.email, { password: PW });
+  await page.goto(`/documents.html?view=upload&case=${f.caseId}&item=${f.docs.idcopy}`);
+  await page.locator('#file').setInputFiles(ID_IMG);                       // 先拍正面
+  await expect(page.locator('#picked')).toContainText('已選擇：01_身分證影本_張秀英.png');
+  await expect(page.locator('#picked')).toContainText('還有其他頁');
+  await page.locator('#file').setInputFiles(EXAM_IMG);                     // 再加一張（模擬反面）
+  await expect(page.locator('#picked')).toContainText('共 2 頁');
+  await expect(page.locator('#picked li').nth(1)).toContainText('08_體檢報告_張秀英.png');
+  await page.getByRole('button', { name: '第 2 頁往前移' }).click();       // 調整頁序
+  await expect(page.locator('#picked li').nth(0)).toContainText('08_體檢報告_張秀英.png');
+  await page.getByRole('button', { name: '移除第 1 頁' }).click();         // 移除後只剩一張
+  await expect(page.locator('#picked')).toContainText('已選擇：01_身分證影本_張秀英.png');
+  await page.locator('#file').setInputFiles(EXAM_IMG);
+  await expect(page.locator('#picked')).toContainText('共 2 頁');
+  await page.getByRole('button', { name: '送出' }).click();
+  await expect(page.getByRole('heading', { name: '已上傳「住民身分證明文件」，等待本中心審核' })).toBeVisible();
+
+  /* 資料庫：一個版本、一個 PDF 檔；檔案確實是 2 頁的 PDF */
+  const { data: v } = await service().from('document_versions').select('v, mime, file_name, storage_path').eq('document_id', f.docs.idcopy).single();
+  expect(v).toMatchObject({ v: 1, mime: 'application/pdf' });
+  expect(v.file_name).toContain('（2 頁）.pdf');
+  const { data: blob } = await service().storage.from('case-files').download(v.storage_path);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  expect(Buffer.from(bytes.slice(0, 4)).toString()).toBe('%PDF');
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);   // pdf-lib 產生的 PDF 有壓縮，用同一個套件讀頁數
+
+  /* 行政收件頁：PDF 直接嵌在頁面上，檔案網址可以被嵌入（沒有禁止嵌入的標頭） */
+  await page.getByRole('button', { name: '登出' }).click();
+  await login(page, 'staff@example.com');
+  await page.goto(`/documents.html?view=receipt&item=${f.docs.idcopy}&from=home`);
+  const frame = page.locator('.doc iframe.pdfview');
+  await expect(frame).toBeVisible();
+  const res = await page.request.get(await frame.getAttribute('src'));
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('application/pdf');
+  expect(res.headers()['x-frame-options'] || '').not.toMatch(/deny|sameorigin/i);
+  await expect(page.locator('.doc')).toContainText('在新分頁開啟');
 });
 
 test('體檢報告：家屬填檢查日期 → 行政收件 → 核對日期（確認過期）→ 補件追蹤與再次提醒', async ({ page }) => {

@@ -26,7 +26,8 @@
 import { bootPage } from '../page.js';
 import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel, todayTW } from './services/model.js';
-import { uploadFile, openFile, fileProblem, OCR_TYPES } from './services/files.js';
+import { uploadFile, openFile, fileProblem, OCR_TYPES, mergeImagesToPdf, fileViewHtml } from './services/files.js';
+import { pagePicker } from './page-picker.js';
 import { reqMailCard, bindReqMailCard, syncReqMails } from './mail-ui.js';
 import { esc, pill, toast, modal, purpose, errText, setFlash, helpLine } from '../ui.js';
 import { TONE, FAMILY_WORD, CATS, NEED_TONE, slash, md, uiT, isDate, d2n } from './rules/core.js';
@@ -102,9 +103,7 @@ async function hydrateFiles(root, it){
     try {
       const r = await openFile(el.dataset.file, Number(el.dataset.v));
       if (!r.url){ el.textContent = r.removed ? '原始檔案已依保存規則刪除，僅保留處理紀錄。' : '沒有檔案'; continue; }
-      const h = /^image\//.test(r.mime) && !/hei[cf]/.test(r.mime) ? `<img src="${esc(r.url)}" alt="${esc(it.name)}原始文件">`
-        : `<p style="font-family:var(--font)">${r.mime === 'application/pdf' ? 'PDF 文件' : '檔案'}：<a href="${esc(r.url)}" target="_blank" rel="noopener">開啟檔案</a>（連結 10 分鐘內有效）</p>`;
-      el.outerHTML = h;
+      el.outerHTML = fileViewHtml(r, it.name + '原始文件');   // 照片直接顯示、PDF 嵌在頁面上（services/files.js）
     } catch (e){ el.textContent = '無法開啟檔案：' + errText(e); el.classList.add('err'); }
   }
 }
@@ -207,7 +206,7 @@ function uploadPage({ main, R, c, it: i, org, back }){
   ${srcs.length ? `<div class="card stack"><h3>${R.catOf(i) === 'B' ? '體檢報告裡已經有這一項？' : '其他已上傳的文件裡已經有這些資料？'}</h3><p class="small">醫院常把${esc(famName(i))}寫在其他文件裡（例如出院摘要或護理指導單）。如果已上傳的文件已經包含，可以直接使用同一份檔案，不用再拍一次。機構仍會另外核對。</p><div class="row">${srcs.map(x => `<button type="button" class="btn" data-from="${esc(x.dbId)}">${x.key === 'exam' ? '使用已上傳的體檢報告' : `使用「${esc(famName(x))}」`}</button>`).join('')}</div><div class="err" id="ueErr" role="alert"></div></div>` : ''}
   <form class="card stack" id="uploadForm" novalidate>
     <div class="drop">
-      <label class="f" for="file" data-req>選擇照片或 PDF<span class="hint">可以直接用手機拍照。照片請拍清楚、整張入鏡。</span></label>
+      <label class="f" for="file" data-req>選擇照片或 PDF<span class="hint">可以直接用手機拍照，照片請拍清楚、整張入鏡。有好幾頁（例如身分證正反面、多頁病摘）時，可以一次選多張或一張一張加入，系統會自動合併成一份。</span></label>
       <input type="file" id="file" name="file" accept="image/*,application/pdf">
       <div id="picked" class="small"></div>
     </div>
@@ -217,28 +216,34 @@ function uploadPage({ main, R, c, it: i, org, back }){
   </form></div>${helpLine(org)}</div>`;
   const $ = s => main.querySelector(s), setErr = (id, m) => { $(id).textContent = m; };
   const fi = $('#file'), dateIn = $('#examDate');
-  /* 選好的檔案與已上傳的位置保留在記憶體：寫入失敗後重試不必重新選檔，也不會重複上傳檔案 */
+  /* 選好的檔案、合併好的 PDF 與已上傳的位置保留在記憶體：寫入失敗後重試不必重新選檔，也不會重複合併、重複上傳。
+   * 清單改變（加頁、移除、調整頁序）時清掉，避免送出舊的內容 */
   let pick = null;
-  fi.addEventListener('change', () => { pick = fi.files[0] ? { file: fi.files[0], up: null } : null; $('#picked').textContent = fi.files[0] ? '已選擇：' + fi.files[0].name : ''; setErr('#upErr', ''); });
+  const pp = pagePicker(fi, $('#picked'), () => { pick = null; setErr('#upErr', ''); });
   dateIn?.addEventListener('change', () => { const h = $('#dateHint'), val = dateIn.value; if (!isDate(val)){ h.innerHTML = ''; return; }
     const diff = d2n(c.plannedAdmit) - d2n(val);
     h.innerHTML = diff > i.validDays ? `<div class="notice warn">這份報告到入住日已經 ${diff} 天，超過 ${i.validDays} 天的規定，入住前需要重新檢查。還是可以先上傳。</div>` : '<div class="notice ok">日期符合規定。</div>'; });
   $('#uploadForm').addEventListener('submit', async e => {
     e.preventDefault(); const btn = $('#upBtn'); if (btn.disabled) return;
-    const file = pick && pick.file, prob = fileProblem(file);
+    const pages = pp.files(), prob = pages.length ? pages.map(fileProblem).find(Boolean) || '' : fileProblem(null);
     if (!UP_OK.includes(st) && !(i.key === 'contract' && ['待簽約', '已登錄簽約', '待登錄簽約'].includes(st))) return setErr('#upErr', '這份文件機構正在確認中，不需要重複上傳');
     if (prob) return setErr('#upErr', prob);
     if (dateIn && dateIn.value && dateIn.value > todayTW()) return setErr('#upErr', '檢查日期不能晚於今天');
-    btn.disabled = true; btn.textContent = '上傳中，請稍候…'; setErr('#upErr', '');
+    btn.disabled = true; btn.textContent = pages.length > 1 && !(pick && pick.file) ? '合併中，請稍候…' : '上傳中，請稍候…'; setErr('#upErr', '');
     const nextV = (R.cur(i) ? R.cur(i).v : 0) + 1;
     try {
+      /* 一個檔案照原樣上傳；多張照片先合併成一個 PDF（合併結果保留，重試時不再合併） */
+      if (!pick) pick = { file: pages.length > 1 ? await mergeImagesToPdf(pages, famName(i)) : pages[0], up: null };
+      const file = pick.file;
+      btn.textContent = '上傳中，請稍候…';
       if (!pick.up || pick.up.v !== nextV) pick.up = { v: nextV, ...(await uploadFile(c.id, i.key, nextV, file)) };
       const { error } = await supabase().rpc('submit_version', { p_doc: i.dbId, p_path: pick.up.path, p_file_name: pick.up.name, p_user_date: dateIn && isDate(dateIn.value) ? dateIn.value : null });
       if (error) throw error;
       invalidateModel(); location.assign(`documents.html?view=uploaded&case=${c.id}&item=${i.dbId}`);
     } catch (err){
       btn.disabled = false; btn.textContent = '送出';
-      setErr('#upErr', '上傳失敗：' + errText(err) + '。檔案已保留，請再按一次「送出」。');
+      /* pick 還是空的＝合併照片失敗（照片格式或大小問題，重按也一樣），只顯示原因 */
+      setErr('#upErr', pick ? '上傳失敗：' + errText(err) + '。檔案已保留，請再按一次「送出」。' : errText(err) + '。');
     }
   });
   main.querySelectorAll('[data-from]').forEach(b => b.addEventListener('click', async () => {
@@ -559,20 +564,22 @@ function instPage({ main, R, c, it, back }){
   if (!R.canProcess(c)) return void (main.innerHTML = blocked(R, c, back));
   main.innerHTML = `${back}<h1>上傳／登錄：${esc(it.name)}</h1>
   <form class="card stack" id="instForm" novalidate>${it.key === 'contract' ? `<p class="small notice warn">上傳契約檔案不代表完成簽約。簽約結果與日期請在案件頁按「家屬已簽約」記錄。${c.signedAt ? '（已於 ' + esc(c.signedAt) + ' 記錄簽約）' : '（目前尚未記錄簽約）'}</p>` : '<p class="small muted">由機構提供或開立，家屬可以看到狀態，不需要自己上傳。</p>'}
-    <label class="f" data-req>檔案（照片或 PDF）<input type="file" id="ipFile" accept="image/*,application/pdf"></label>
+    <label class="f" data-req>檔案（照片或 PDF）<span class="hint">多頁的文件（例如契約）可以一次選多張照片或逐張加入，系統會自動合併成一份 PDF。</span><input type="file" id="ipFile" accept="image/*,application/pdf"></label><div id="ipPicked" class="small"></div>
     <label class="f">說明（選填）<input type="text" id="ipNote" placeholder="${it.key === 'payReceipt' || it.key === 'deposit' ? '例：2026/11/20 收款，收據號碼 R-001' : '例：雙方簽署版本'}"></label>
     <div class="err" id="ipErr" role="alert"></div>
     <div class="row"><button type="submit" class="btn primary">上傳</button><a class="btn" href="cases.html?case=${c.id}">取消</a></div></form>`;
   const f = main.querySelector('#instForm'), err = m => { main.querySelector('#ipErr').textContent = m; };
-  let up = null;
-  f.querySelector('#ipFile').addEventListener('change', () => { up = null; });
+  let up = null, merged = null;
+  const pp = pagePicker(f.querySelector('#ipFile'), f.querySelector('#ipPicked'), () => { up = null; merged = null; err(''); });
   f.addEventListener('submit', async e => {
     e.preventDefault(); const btn = f.querySelector('button[type=submit]'); if (btn.disabled) return;
-    const file = f.querySelector('#ipFile').files[0], prob = fileProblem(file);
+    const pages = pp.files(), prob = pages.length ? pages.map(fileProblem).find(Boolean) || '' : fileProblem(null);
     if (prob) return err(prob === '請先選擇照片或 PDF' ? '請選擇檔案' : prob);
-    btn.disabled = true; err('上傳中…');
+    btn.disabled = true; err(pages.length > 1 && !merged ? '合併中…' : '上傳中…');
     const nextV = (R.cur(it) ? R.cur(it).v : 0) + 1;
     try {
+      if (!merged) merged = pages.length > 1 ? await mergeImagesToPdf(pages, it.name) : pages[0];
+      const file = merged;
       if (!up || up.v !== nextV) up = { v: nextV, ...(await uploadFile(c.id, it.key, nextV, file)) };
       const { error } = await supabase().rpc('submit_inst_version', { p_doc: it.dbId, p_path: up.path, p_file_name: up.name, p_note: f.querySelector('#ipNote').value.trim() });
       if (error) throw error;
