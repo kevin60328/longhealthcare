@@ -22,8 +22,20 @@ async function shot(page, title, caption, { sel, full = true } = {}){
   /* 整頁截圖前捲回頂端並移開焦點，避免固定的頁首出現在圖片中段 */
   if (!sel && full) await page.evaluate(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); window.scrollTo(0, 0); });
   const file = `${String(++seq).padStart(2, '0')}.png`;
-  if (sel) await page.locator(sel).first().screenshot({ path: `${OUT}/${file}` });
-  else await page.screenshot({ path: `${OUT}/${file}`, fullPage: full });
+  /* 改版對照用（2026/12）：
+   *  - 指定區塊時不再只截區塊（看不出在頁面哪裡、固定頁首會蓋住上緣），改成把區塊捲到頁首下方再截整個可見畫面
+   *  - 整頁長圖時，左側固定選單延伸到整頁高度（否則長圖下半段沒有選單） */
+  if (sel){
+    await page.locator(sel).first().evaluate(el => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70); });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${OUT}/${file}` });
+  } else {
+    /* 整頁長圖：把視窗暫時拉到整頁高度再截，固定的左側選單才會延伸到底；截完恢復原本大小 */
+    const vp = page.viewportSize(), H = full ? await page.evaluate(() => document.documentElement.scrollHeight) : 0;
+    if (full && H > vp.height){ await page.setViewportSize({ width: vp.width, height: H }); await page.waitForTimeout(300); }
+    await page.screenshot({ path: `${OUT}/${file}`, fullPage: full });
+    if (full && H > vp.height) await page.setViewportSize(vp);
+  }
   manifest.push({ n: seq, scene, title, caption, file });
   writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
 }
@@ -304,14 +316,14 @@ test('展示腳本截圖', async ({ page }) => {
   /* 主要診斷：整段先加入一筆 → 標示拆分錯誤 → 依標點拆成多筆 → 逐筆確認 */
   const dx = page.locator('#dxField');
   if (await dx.locator('[data-act="dxr-fromraw"]').count()) await dx.locator('[data-act="dxr-fromraw"]').click();
-  if (await page.locator('tr.dxr[data-state="待確認"]').count()){
-    await page.locator('tr.dxr').first().locator('[data-act="dxr-reject"]').click();
+  if (await page.locator('.dxr[data-state="待確認"]').count()){
+    await page.locator('.dxr').first().locator('[data-act="dxr-reject"]').click();
     await page.locator('#dxRej').selectOption('拆分錯誤');
     await page.getByRole('button', { name: '標示不採用' }).click();
   }
   await dx.locator('[data-act="dxr-split"]').click();
   await shot(page, '主要診斷：依標點拆成多筆建議', '整段標示「拆分錯誤」後，依標點拆成多筆建議；每一筆都要對照原文修改、確認，或標示 OCR 錯誤／不採用。', { sel: '#dxField' });
-  for (let i = 0; i < 10 && await page.locator('tr.dxr [data-act="dxr-ok"]').count(); i++) await page.locator('tr.dxr [data-act="dxr-ok"]').first().click();
+  for (let i = 0; i < 10 && await page.locator('.dxr [data-act="dxr-ok"]').count(); i++) await page.locator('.dxr [data-act="dxr-ok"]').first().click();
   /* 其他欄位逐一確認；空白欄位用畫面上的快速選項（例如「無」「文件未記載」） */
   for (let i = 0; i < 40; i++){
     const b = page.locator('[data-act="f-ok"]').first();

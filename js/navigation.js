@@ -12,7 +12,8 @@ import { ROLE_NAME } from './modules/rules/account.js';
 /* 各角色的分頁：key、名稱、網址（名稱沿用原型） */
 const NAV = {
   family: [['home', '我的申請', 'dashboard.html'], ['notices', '通知', 'dashboard.html?view=notices']],
-  staff: [['home', '工作清單', 'dashboard.html'], ['cases', '案件', 'cases.html']],
+  /* 行政：補件追蹤放進左側選單（2026/12 同事意見，樣稿做法；原本只能從工作清單的數字格進入，數字格的連結保留） */
+  staff: [['home', '工作清單', 'dashboard.html'], ['cases', '案件', 'cases.html'], ['followup', '補件追蹤', 'documents.html?view=followup']],
   nurse: [['home', '工作清單', 'dashboard.html'], ['residents', '負責住民', 'assessment.html?view=residents']],
   care: [['home', '我的住民', 'dashboard.html']],
   admin: [['accounts', '帳號管理', 'settings.html?view=accounts'], ['org', '機構設定', 'settings.html?view=org'],
@@ -38,7 +39,7 @@ function parentTab(role, page, view, from){
     if (page === 'cases' && view === 'confirm') return 'home';
     /* documents.html：從案件頁進來（from=case）歸「案件」；沒有來源時依畫面，與原型相同——
      * 收件核對、核對日期、補件追蹤屬於「工作清單」（原型返回工作清單），看文件、要求補件等屬於「案件」 */
-    if (page === 'documents') return from === 'case' ? 'cases' : ['receipt', 'date', 'followup'].includes(view) ? 'home' : 'cases';
+    if (page === 'documents') return from === 'case' ? 'cases' : view === 'followup' ? 'followup' : ['receipt', 'date'].includes(view) ? 'home' : 'cases';
     return ['cases', 'application'].includes(page) ? 'cases' : 'home';
   }
   if (role === 'nurse'){
@@ -86,7 +87,7 @@ function topBar({ orgName, me, page, view, from, badges }){
     ${active ? `<span class="who"><strong>${esc(me.name)}</strong>　${esc(ROLE_NAME[me.role] || '')}</span>` : ''}
     <span class="fs-wrap"><button type="button" class="btn-ghost" data-act="fs-menu" aria-haspopup="true" aria-expanded="${fsOpen}" aria-label="字級設定，目前：${cur}"><span class="fs-ico" aria-hidden="true">A<small>A</small></span>字級設定</button>${fsOpen ? `<div class="fs-menu" role="menu" aria-label="字級">${FS.map(([k, n]) => `<button type="button" role="menuitemradio" aria-checked="${k === fontSize}" data-act="fs" data-fs="${k}">${k === fontSize ? '✓ ' : '　'}${n}</button>`).join('')}</div>` : ''}</span>
     ${me ? `${active && !me.must_change_password ? '<a class="btn-ghost" href="login.html?view=password">修改密碼</a>' : ''}<button type="button" class="btn-ghost" data-act="logout">登出</button>` : ''}</div>
-    ${showNav ? `<nav class="subnav" aria-label="功能選單">${navTabs(me).map(([k, n, href]) => {
+    ${showNav ? `<nav class="subnav" aria-label="功能選單" data-org="${esc(orgName)}">${navTabs(me).map(([k, n, href]) => {
       const cnt = (badges || {})[k] || 0;
       return `<a href="${href}" data-tab="${k}" ${k === current ? 'aria-current="page"' : ''}>${esc(n)}${cnt ? `<span class="badge" aria-label="${cnt} 項">${cnt}</span>` : ''}</a>`;
     }).join('')}</nav>` : ''}`;
@@ -97,7 +98,8 @@ function topBar({ orgName, me, page, view, from, badges }){
 export function mountShell(opts = {}){
   const state = { orgName: CONFIG.orgNameFallback, me: null, page: '', view: '', from: '', badges: {}, ...opts };
   const top = document.getElementById('top');
-  const draw = () => { top.innerHTML = topBar(state); };
+  /* 改版預覽（css/theme.css）：機構人員的功能選單排在左側；申請人維持上方分頁。只加標記，不改畫面內容 */
+  const draw = () => { top.innerHTML = topBar(state); document.body.classList.toggle('side-nav', !!(state.me && state.me.role !== 'family' && top.querySelector('nav.subnav'))); };
   draw();
   top.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;

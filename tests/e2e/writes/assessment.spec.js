@@ -71,21 +71,21 @@ test('護理：需求判斷 → 出院摘要逐欄核對（診斷逐筆）→ �
   /* 主要診斷：輸入原文 → 依標點拆成多筆 → 逐筆確認、一筆標示不採用 */
   await page.getByLabel('原始診斷文字').fill('高血壓、糖尿病、高血壓');
   await page.getByRole('button', { name: '依標點拆成多筆建議' }).click();
-  await expect(page.locator('tr.dxr')).toHaveCount(2);         // 重複的「高血壓」不重複加入
+  await expect(page.locator('.dxr')).toHaveCount(2);         // 重複的「高血壓」不重複加入
   await page.getByRole('button', { name: '手動新增一筆' }).click();
-  await expect(page.locator('tr.dxr')).toHaveCount(3);
-  await page.locator('tr.dxr').nth(2).getByRole('button', { name: 'OCR 錯誤／不採用' }).click();
+  await expect(page.locator('.dxr')).toHaveCount(3);
+  await page.locator('.dxr').nth(2).getByRole('button', { name: 'OCR 錯誤／不採用' }).click();
   await page.getByRole('button', { name: '標示不採用' }).click();
-  await expect(page.locator('tr.dxr').nth(2)).toHaveAttribute('data-state', '不採用');
-  await page.locator('tr.dxr').nth(0).getByRole('button', { name: '確認' }).click();
-  await expect(page.locator('tr.dxr').nth(0)).toHaveAttribute('data-state', '已確認');
+  await expect(page.locator('.dxr').nth(2)).toHaveAttribute('data-state', '不採用');
+  await page.locator('.dxr').nth(0).getByRole('button', { name: '確認' }).click();
+  await expect(page.locator('.dxr').nth(0)).toHaveAttribute('data-state', '已確認');
   /* 儲存草稿後重新整理：輸入與確認狀態都還在 */
   await page.getByRole('button', { name: '儲存草稿' }).click();
   await expect(page.locator('#draftState')).toContainText('草稿已儲存');
   await page.reload();
-  await expect(page.locator('tr.dxr').nth(0)).toHaveAttribute('data-state', '已確認');
+  await expect(page.locator('.dxr').nth(0)).toHaveAttribute('data-state', '已確認');
   await expect(fld('stype')).toContainText('✓ 已確認');
-  await page.locator('tr.dxr').nth(1).getByRole('button', { name: '確認' }).click();
+  await page.locator('.dxr').nth(1).getByRole('button', { name: '確認' }).click();
   await expect(page.locator('#dxField')).toContainText('診斷已確認 2／2 項');
   await fld('tube').getByRole('button', { name: '無', exact: true }).click();
   await fld('allergy').getByRole('button', { name: '無已知過敏' }).click();

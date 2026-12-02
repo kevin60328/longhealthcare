@@ -23,7 +23,10 @@ describe('詳細頁歸到所屬分頁', () => {
   it('家屬案件詳情歸我的申請', () => expect(navCurrent(me('family'), 'application', '')).toBe('home'));
   /* 階段 6 對照原型修正：收件核對、核對日期、補件追蹤在「工作清單」下；看文件、要求補件等在「案件」下；from 優先 */
   it('行政文件頁：收件核對歸工作清單、看文件歸案件；from=case／from=home 依來源', () => {
-    for (const v of ['receipt', 'date', 'followup']) expect(navCurrent(me('staff'), 'documents', v)).toBe('home');
+    for (const v of ['receipt', 'date']) expect(navCurrent(me('staff'), 'documents', v)).toBe('home');
+    /* 2026/12 改版：補件追蹤放進左側選單，直接進入時歸「補件追蹤」；從工作清單數字格進入（from=home）仍歸工作清單 */
+    expect(navCurrent(me('staff'), 'documents', 'followup')).toBe('followup');
+    expect(navCurrent(me('staff'), 'documents', 'followup', 'home')).toBe('home');
     for (const v of ['doc', 'request', 'add', 'inst', 'mail']) expect(navCurrent(me('staff'), 'documents', v)).toBe('cases');
     expect(navCurrent(me('staff'), 'documents', 'receipt', 'case')).toBe('cases');
     expect(navCurrent(me('staff'), 'documents', 'doc', 'home')).toBe('home');

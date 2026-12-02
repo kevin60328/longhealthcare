@@ -250,19 +250,22 @@ async function caseHome({ main, R, D, M, c, org, me }){
   const reqItems = R.caseItems(c.id).filter(i => R.formalReq(i) && !R.notApplicable(i));
   const reqCard = reqItems.length && !c.closed ? `<div class="card" id="reqCard"><h2>補件進度</h2><p class="small muted" style="margin:0">本中心正式提出的補件要求。重新上傳後，要等本中心確認問題已解決才會關閉。</p>${reqItems.map(i => { const rs = R.reqState(i, c), v = R.cur(i), after = !!v && (v.ts ? v.ts > (i.req.ts || 0) : String(v.at || '') > String(i.req.at || ''));
       return `<div class="todo" data-req="${esc(i.id)}"><div class="t-main"><div class="t-name">${esc(famName(i))}</div>
-        <div class="t-why">原因：${esc(i.req.reason)}${i.req.note ? '（' + esc(i.req.note) + '）' : ''}　提出：${esc(i.req.source === '護理' ? '護理師' : i.req.source === '行政' ? '行政' : '系統')}${i.req.at ? '　要求時間：' + esc(i.req.at) : ''}${i.req.due ? '　期限：' + slash(i.req.due) : ''}</div>
-        <div class="t-why">${after ? `已重新上傳（第 ${v.v} 版，${esc(v.at)}）` : '尚未重新上傳'}　審核結果：${esc(FAMILY_WORD[R.status(i, c)] || R.status(i, c))}　Email 通知：${esc(reqMailWord((D.mail || {})['req_' + i.req.id]))}</div></div>${pill(rs === '已關閉' ? '已關閉' : rs, rs === '已關閉' ? 'ok' : rs === '已逾期' ? 'bad' : 'warn')}</div>`; }).join('')}</div>` : '';
+        ${/* 改版（2026/12 做法 C）：原本兩行長句，改成一格一項（文字不變） */''}<div class="t-why req-grid"><span class="rq-wide">原因：${esc(i.req.reason)}${i.req.note ? '（' + esc(i.req.note) + '）' : ''}</span><span>提出：${esc(i.req.source === '護理' ? '護理師' : i.req.source === '行政' ? '行政' : '系統')}</span>${i.req.at ? '<span>要求時間：' + esc(i.req.at) + '</span>' : ''}${i.req.due ? '<span>期限：' + slash(i.req.due) + '</span>' : ''}
+        <span>${after ? `已重新上傳（第 ${v.v} 版，${esc(v.at)}）` : '尚未重新上傳'}</span><span>審核結果：${esc(FAMILY_WORD[R.status(i, c)] || R.status(i, c))}</span><span class="rq-wide">Email 通知：${esc(reqMailWord((D.mail || {})['req_' + i.req.id]))}</span></div></div>${pill(rs === '已關閉' ? '已關閉' : rs, rs === '已關閉' ? 'ok' : rs === '已逾期' ? 'bad' : 'warn')}</div>`; }).join('')}</div>` : '';
   const withdraw = c.consent && !c.closed && R.consentOk(c) ? `<details class="card"><summary class="small">撤回資料授權同意</summary><p class="small">撤回後，機構會停止使用住民的資料，入住申請也會結束。撤回前已處理的資料依法不受影響。</p><button type="button" class="btn danger sm" id="withdrawBtn">撤回同意</button></details>` : '';
   const switcher = list.length > 1 ? `<label class="f small" style="max-width:320px">切換申請<select id="caseSwitch">${list.map(x => `<option value="${esc(x.id)}" ${x.id === c.id ? 'selected' : ''}>${esc(x.patient.name)}（${esc(x.no)}）</option>`).join('')}</select></label>` : '';
   const cs = R.consentState(c);
-  main.innerHTML = `<div class="narrow">
+  /* 改版（2026/12 做法 C，依樣稿）：頁面放寬；申請資訊、資料授權、入住契約、申請進度放在最上方同一個框；未讀通知提示移到資訊框下面。文字與 id 不變 */
+  main.innerHTML = `<div class="narrow fam-case">
     ${back('dashboard.html', '回到個人首頁')}
     ${switcher}
+    <div class="card fam-head">
     <h1>${esc(c.patient.name)}的入住申請</h1>
-    <p class="lead">預計入住日：${slash(c.plannedAdmit)}　申請編號 <span class="mono">${esc(c.no)}</span>${c.createdAt ? `　送出：${esc(c.createdAt)}` : ''}</p>
-    ${c.linkStatus === '已確認' ? `<p class="row" style="gap:8px;margin:-4px 0 12px" id="consentLine">資料授權：${pill(({ '未簽署': '未授權', '有效': '已授權', '已撤回': '已撤回' })[cs] || cs, ({ '未簽署': 'warn', '有效': 'ok', '已撤回': 'mute' })[cs] || 'warn')}　入住契約：${pill(R.contractSigned(c) ? '已簽約' : '尚未簽約', R.contractSigned(c) ? 'ok' : 'mute')}</p>` : ''}
-    ${c.closed || p === '待機構確認' ? '' : `<h2 style="font-size:1rem;margin:0 0 8px">我的申請進度</h2>${stepsBar(R, c)}`}
-    <div class="stack">${hero}${reqCard}${notices}${docList}${visitLine(c, org)}${timelineCard(R, c)}${withdraw}${accountCard(M)}</div>${helpLine(org)}</div>`;
+    <p class="lead fam-meta"><span>預計入住日：${slash(c.plannedAdmit)}</span><span>申請編號 <span class="mono">${esc(c.no)}</span></span>${c.createdAt ? `<span>送出：${esc(c.createdAt)}</span>` : ''}</p>
+    ${c.linkStatus === '已確認' ? `<p class="row fam-meta" id="consentLine"><span>資料授權：${pill(({ '未簽署': '未授權', '有效': '已授權', '已撤回': '已撤回' })[cs] || cs, ({ '未簽署': 'warn', '有效': 'ok', '已撤回': 'mute' })[cs] || 'warn')}</span><span>入住契約：${pill(R.contractSigned(c) ? '已簽約' : '尚未簽約', R.contractSigned(c) ? 'ok' : 'mute')}</span></p>` : ''}
+    ${c.closed || p === '待機構確認' ? '' : `<h2 class="fam-steps-h">我的申請進度</h2>${stepsBar(R, c)}`}
+    </div>
+    <div class="stack">${notices}${hero}${reqCard}${docList}${visitLine(c, org)}${timelineCard(R, c)}${withdraw}${accountCard(M)}</div>${helpLine(org)}</div>`;
   bindAccountCard(main, M);
   bindMailLine(main, c, () => location.reload());
   main.querySelector('#caseSwitch')?.addEventListener('change', e => location.assign(`application.html?case=${e.target.value}`));

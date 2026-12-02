@@ -54,4 +54,9 @@ test('行政補件追蹤：列出等家屬上傳或補件的文件，逾期排�
   await expect(page.getByRole('heading', { name: '補件追蹤' })).toBeVisible();
   await expect(page.locator('#fuRows tr').first()).toBeVisible();
   expect(await currentTab(page)).toBe('home');
+  /* 左側選單的「補件追蹤」（2026/12 改版加入）：從選單進入時標示在補件追蹤 */
+  await page.locator('nav.subnav [data-tab="followup"]').click();
+  await expect(page).toHaveURL(/documents\.html\?view=followup$/);
+  await expect(page.getByRole('heading', { name: '補件追蹤' })).toBeVisible();
+  expect(await currentTab(page)).toBe('followup');
 });

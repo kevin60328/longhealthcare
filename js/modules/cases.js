@@ -64,11 +64,12 @@ function listPage({ main, D, R }){
   };
   const rows = () => all.filter(matches).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0)).map(c => `<tr><td class="mono">${esc(c.no)}</td><td>${esc(c.patient.name)}</td><td>${esc(R.accName(c.familyId))}<br><span class="small muted">${esc(c.relation)}</span></td><td>${c.nurseId ? esc(R.accName(c.nurseId)) : pill(R.assignState(c), ASSIGN_TONE[R.assignState(c)])}</td><td>${slash(c.plannedAdmit)}</td><td>${c.archived ? pill('已封存', 'mute') : pill(R.phase(c), PHASE_TONE[R.phase(c)])}</td><td><a class="btn sm" href="${c.linkStatus === '待確認' && !c.closed ? `cases.html?view=confirm&case=${c.id}` : caseUrl(c.id)}">查看</a></td></tr>`).join('') || '<tr><td colspan="7" class="empty">沒有符合條件的案件</td></tr>';
   main.innerHTML = `<h1>案件</h1><p class="lead">共 ${all.filter(c => !c.archived).length} 件（不含已封存）。點案件可以查看文件狀態、護理分配狀態、記錄簽約。</p>
-  <div class="filters" role="search">
+  ${/* 改版（2026/12 做法 C）：搜尋與狀態篩選放進列表外框上方（和工作清單相同），搜尋框加寬，提示文字不被截斷 */''}
+  <div class="flist"><div class="filters wb-tools" role="search">
     <label class="f">搜尋<input type="search" id="caseQ" value="${esc(store.q)}" placeholder="住民姓名、編號、申請人、醫院"></label>
     <label class="f">狀態<select id="caseF">${['進行中', '全部', '已結案', '已封存'].concat(Object.keys(PHASE_TONE).filter(p => p !== '已結案')).map(p => `<option ${store.f === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
   </div>
-  <div class="card tbl-wrap"><table><thead><tr><th>編號</th><th>預計入住者</th><th>申請人</th><th>主責護理師</th><th>預計入住</th><th>狀態</th><th></th></tr></thead><tbody id="caseRows">${rows()}</tbody></table></div>`;
+  <div class="tbl-wrap flist-body"><table><thead><tr><th>編號</th><th>預計入住者</th><th>申請人</th><th>主責護理師</th><th>預計入住</th><th>狀態</th><th></th></tr></thead><tbody id="caseRows">${rows()}</tbody></table></div></div>`;
   const q = main.querySelector('#caseQ'), f = main.querySelector('#caseF'), body = main.querySelector('#caseRows');
   q.addEventListener('input', () => { store.q = q.value; sessionStorage.setItem('caseQ', q.value); body.innerHTML = rows(); });
   f.addEventListener('change', () => {
