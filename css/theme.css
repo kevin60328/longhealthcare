@@ -1,0 +1,268 @@
+/* 改版樣式（2026/12 畫面改版預覽，分支 redesign-preview）：放在 common.css、components.css 之後載入，只覆寫外觀。
+ * 原則（同事確認的改版方向，PROGRESS 待確認事項 22）：
+ *   - 只改外觀與排版：所有文字、欄位、區塊、按鈕都保留（畫面程式沒有改）
+ *   - 正式機構系統：中性色、圓角小、對齊一致；顏色只表示狀態（紅＝逾期／補件、橘＝待處理、綠＝完成、藍＝進行中）
+ *   - 機構人員（行政、護理、照顧服務員、管理員）用左側固定選單；申請人維持上方分頁（不是每天使用，手機為主）
+ *   - 保留個案資料夾（依個案分組、展開收合），只整理外觀
+ * 拿掉這個檔案（各 HTML 的 <link>）就回到原本的樣式。 */
+
+/* ===== 顏色與基本 ===== */
+:root{
+  --bg:#f3f4f6; --card:#ffffff; --ink:#1f2328; --muted:#5b6470; --line:#d9dde3;
+  --accent:#1e4d6b; --accent-ink:#ffffff; --accent-soft:#e8eff4;
+  --ok:#067647; --ok-soft:#e7f4ec; --warn:#a15c07; --warn-soft:#fbf1e1; --bad:#b42318; --bad-soft:#fbeceb;
+  --side:#17384f; --side-ink:#dbe6ee; --line2:#eceef1;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#121619; --card:#1a2025; --ink:#e4e9ed; --muted:#9aa6b0; --line:#2e3740; --accent:#7fb3d1; --accent-ink:#0d1a20; --accent-soft:#1d2f3b; --side:#0f2433; --side-ink:#c9d6df; --line2:#242c33; }
+}
+:root[data-theme="dark"]{ --bg:#121619; --card:#1a2025; --ink:#e4e9ed; --muted:#9aa6b0; --line:#2e3740; --accent:#7fb3d1; --accent-ink:#0d1a20; --accent-soft:#1d2f3b; --side:#0f2433; --side-ink:#c9d6df; --line2:#242c33; }
+body{line-height:1.6}
+h1{font-size:1.4rem}
+h2{font-size:1.08rem}
+.card{border-radius:4px;padding:14px 18px}
+.hero{border-left-width:4px}
+.purpose{background:none;border-left:3px solid var(--accent);border-radius:0;padding:2px 12px;font-size:.9rem;color:var(--muted)}
+.purpose strong{color:var(--ink)}
+.notice{border-radius:4px;border-left:3px solid transparent}
+.notice.info{border-left-color:var(--accent)} .notice.warn{border-left-color:var(--warn)} .notice.bad{border-left-color:var(--bad)} .notice.ok{border-left-color:var(--ok)}
+.dialog{border-radius:6px}
+.toast{border-radius:4px}
+.lead{font-size:.95rem}
+
+/* ===== 按鈕與表單 ===== */
+.btn{border-radius:4px;padding:7px 14px;font-weight:500;white-space:nowrap}
+.btn.sm{border-radius:3px;padding:3px 10px}
+.btn.big{padding:11px 20px;font-size:1rem}
+.btn-ghost{border-radius:4px}
+input[type=text],input[type=search],input[type=email],input[type=password],input[type=date],input[type=tel],input[type=number],select,textarea{border-radius:4px;padding:7px 10px}
+input[type=search]{border:1px solid var(--line);background:var(--card);width:100%}
+.choice{border-radius:4px;padding:9px 12px}
+.drop{border-radius:4px;border-width:1px}
+
+/* ===== 狀態標籤：彩色膠囊改成「小圓點＋文字」（顏色意義不變） ===== */
+.pill{background:none!important;border:0!important;padding:0 2px;font-size:.84rem;font-weight:500}
+.pill::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;background:currentColor}
+.pill.mute{color:var(--muted)}
+.src{border-radius:3px}
+
+/* ===== 數字概況：一排整齊的格子 ===== */
+.tiles{gap:0;border:1px solid var(--line);background:var(--card);border-radius:4px;overflow:hidden}
+.tile{border:0;border-right:1px solid var(--line2);border-radius:0;padding:12px 16px}
+.tile:last-child{border-right:0}
+.tile .n{font-size:1.5rem}
+.tile.alert{border-color:var(--line2)}
+
+/* ===== 表格 ===== */
+table{font-size:.93rem}
+th{background:#f7f8fa;color:var(--muted);font-weight:600;font-size:.84rem;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line2)}
+:root[data-theme="dark"] th{background:var(--bg)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) th{background:var(--bg)} }
+tr.cat th{background:var(--accent-soft)}
+
+/* ===== 個案資料夾（保留分組與展開收合，只整理外觀） ===== */
+details.folder{border-radius:0;margin:0;border-width:0 1px 1px;background:var(--card)}
+details.folder:first-of-type{border-top-width:1px;border-radius:4px 4px 0 0}
+details.folder:last-of-type{border-radius:0 0 4px 4px}
+details.folder>summary{padding:10px 16px;gap:6px 14px}
+details.folder[open]>summary{background:var(--accent-soft)}
+details.folder .fname{font-size:1rem}
+details.folder .fbody{padding:4px 16px 12px 34px;border-top:1px solid var(--line2)}
+details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
+.task{padding:9px 0;border-top:1px solid var(--line2);gap:12px}
+.task .what{font-weight:600}
+.todo{padding:11px 0;border-top-color:var(--line2)}
+.drow{border-top-color:var(--line2)}
+
+/* ===== 申請進度：圓圈改成五段線條（步驟、日期、狀態文字都保留） ===== */
+.steps{gap:4px}
+.steps li{padding-top:14px;text-align:left}
+.steps li::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;border-radius:2px;background:var(--line)}
+.steps li.done::before{background:var(--ok)} .steps li.now::before{background:var(--accent)} .steps li.redo::before{background:var(--bad)}
+.steps li span.n{position:static;transform:none;display:inline;width:auto;height:auto;border:0;background:none!important;color:inherit!important;line-height:inherit;font-size:inherit;margin-right:4px}
+@media (max-width:640px){ .steps li{padding:0 0 0 12px;min-height:0} .steps li::before{top:0;bottom:0;left:0;right:auto;width:4px;height:auto} }
+
+/* ===== 文件檢視、核對欄位、摘要卡 ===== */
+.doc{border-radius:4px;box-shadow:none}
+.field{border-radius:4px;padding:9px 12px}
+.field.done{background:var(--ok-soft)}
+.progress{height:6px}
+.progress span{background:var(--accent)}
+.cblock{border-radius:4px}
+.seg{border-radius:4px} .seg button,.seg a{border-radius:3px}
+.portal-btn,.fam-sec-btn{border-radius:4px}
+
+/* ===== 機構人員：左側固定選單（申請人維持上方分頁） ===== */
+@media (min-width:1200px){
+  body.side-nav{padding-left:210px}
+  body.side-nav .top{background:var(--card)}
+  body.side-nav .top-in,body.side-nav main,body.side-nav .updbar,body.side-nav .site-foot{max-width:1240px}
+  body.side-nav .subnav{position:fixed;left:0;top:0;bottom:0;width:210px;max-width:none;margin:0;padding:0 0 16px;flex-direction:column;flex-wrap:nowrap;gap:0;background:var(--side);overflow:auto;z-index:25}
+  body.side-nav .subnav::before{content:attr(data-org);display:block;color:#fff;font-weight:700;font-size:1.02rem;padding:18px 18px 16px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:8px}
+  body.side-nav .subnav a,body.side-nav .subnav button{color:var(--side-ink);border:0;border-left:3px solid transparent;padding:10px 15px;justify-content:space-between;width:100%;text-align:left}
+  body.side-nav .subnav a[aria-current="page"],body.side-nav .subnav button[aria-current="page"]{background:rgba(255,255,255,.1);color:#fff;border-left-color:#fff;border-bottom:0}
+  body.side-nav .subnav a:hover{background:rgba(255,255,255,.06)}
+  body.side-nav .brand{font-weight:600;font-size:.95rem;color:var(--muted)}
+  body.side-nav .brand-mark{display:none}
+}
+
+/* ===== 護理文件核對（做法 C：排版調整，內容不變） ===== */
+/* 左邊原始文件、右邊核對欄位；右邊稍寬（核對欄位多） */
+.split.rv{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+/* 欄位改成相連的列：左邊欄位名稱與標籤，右邊內容與按鈕 */
+.rv-fields{background:var(--card);border:1px solid var(--line);border-radius:4px}
+.rv-fields>.field{border:0;border-radius:0;border-bottom:1px solid var(--line2);background:none;padding:12px 14px}
+.rv-fields>.field:last-child{border-bottom:0}
+.rv-fields>.field.risk:not(.done){border-left:3px solid var(--bad);padding-left:11px}
+.rv-fields>.field.done{background:var(--ok-soft)}
+.rvf{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 14px;align-items:start}
+.rvf-label{display:grid;gap:2px}
+.rvf-label strong{line-height:1.4}
+.rvf-tags{display:grid;gap:0;justify-items:start}
+.rvf-tags .pill{font-size:.78rem;white-space:normal}
+/* 輸入框與「確認」等按鈕排在同一行（樣稿做法）；空間不夠時按鈕自動換到下一行。多行文字框、提醒、錯誤訊息佔整行 */
+.rvf-body{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;min-width:0}
+.rvf-body>*{flex:1 1 100%;min-width:0}
+.rvf-body>input{flex:1 1 9em;width:auto}
+.rvf-body>.row{flex:0 1 auto}
+.rvf-body>div:first-child:not(.row){flex:1 1 10em}
+.rvf-body>.err:empty{display:none}
+/* 主要診斷：整個寬度；每筆一個區塊，核對後文字的輸入框佔滿整行 */
+.rv-fields>#dxField{display:grid;gap:8px}
+.dxrows{display:grid;gap:8px}
+.dxr{border:1px solid var(--line);border-radius:4px;padding:10px 12px;display:grid;gap:6px;background:var(--card)}
+.dxr[data-state="已確認"]{border-color:var(--ok);background:var(--ok-soft)}
+.dxr[data-state="不採用"]{opacity:.75}
+.dxr-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.dxr-text label.f{font-weight:500}
+/* 操作區 */
+.rv-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rv-actions>.btn{flex:0 0 auto}
+.rv-actions>[data-act="review-return"]{margin-left:auto}
+.rv-actions .btn.big{min-width:9em;width:auto;margin-left:auto}
+@media (max-width:1100px){ .rvf{grid-template-columns:1fr} .rvf-tags{display:flex;flex-wrap:wrap;gap:2px 10px} }
+
+/* ===== 工作清單（做法 C 第 2 頁，依樣稿）：工具列＋有欄位標題的個案資料夾列表 ===== */
+/* 整個列表一個外框：上面工具列（搜尋、排序、待處理／已完成），下面欄位標題與資料夾 */
+.flist{background:var(--card);border:1px solid var(--line);border-radius:4px;margin-bottom:12px}
+.flist .wb-tools{margin:0;padding:12px 16px;border-bottom:1px solid var(--line);align-items:flex-end}
+.flist .wb-tools .f{flex:1 1 220px;max-width:340px}
+.flist .wb-tools .wb-sort{flex:0 0 160px}
+.flist .wb-tools .seg{margin-left:auto;background:none;padding:0;gap:6px}
+.flist .wb-tools .seg a{border:1px solid var(--line);padding:6px 14px;border-radius:4px}
+.flist .wb-tools .seg a[aria-pressed="true"]{box-shadow:none;border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.flist details.folder,.flist details.folder:first-of-type,.flist details.folder:last-of-type{border:0;border-top:1px solid var(--line2);border-radius:0}
+/* 資料夾外層與欄位標題用同一組欄寬，對齊成表格 */
+.frow{display:grid!important;grid-template-columns:1.1em minmax(6em,1.2fr) minmax(5.5em,.8fr) minmax(7em,1fr) minmax(8em,1.2fr) minmax(9em,1.1fr);gap:6px 14px;align-items:center}
+.fhead{padding:8px 16px;background:#f7f8fa;color:var(--muted);font-size:.84rem;font-weight:600;border-top:1px solid var(--line2)}
+.fhead::before{content:""}
+:root[data-theme="dark"] .fhead{background:var(--bg)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .fhead{background:var(--bg)} }
+.frow .fcnt{display:flex;flex-wrap:wrap;gap:0 10px}
+/* 展開後：工作項目左邊的角色改成方框標籤（收件、護理、申請人…） */
+.task>.pill:first-child{border:1px solid var(--line)!important;border-radius:3px;padding:1px 8px;min-width:4.5em;text-align:center;color:var(--muted)}
+.task>.pill:first-child::before{display:none}
+@media (max-width:900px){ .frow{display:flex!important;flex-wrap:wrap} .fhead{display:none!important} .flist .wb-tools .seg{margin-left:0} }
+
+/* ===== 住民資料／案件頁（做法 C）：頁內目錄改成一排分頁樣式；整行寬度的表格欄寬 ===== */
+.secnav{gap:0!important;border-bottom:1px solid var(--line);margin:4px 0 14px;flex-wrap:wrap}
+.secnav a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.secnav a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+#needCard th[scope="row"]{width:30%}
+#needCard td:last-child{width:7em;text-align:right}
+#sec-habit table th[scope="row"]{width:11.5em} #sec-med table th[scope="row"],#sec-info table th[scope="row"]{width:9em}
+/* 兩欄表單（例如審核照顧摘要卡）：系統自動加的「* 為必填欄位」提示佔整行，不要佔掉左上那一格把區塊往後推 */
+.grid2>.req-note{grid-column:1/-1;margin:0}
+/* 審核照顧摘要卡：左右兩欄各自依內容高度排列（右欄不要被拉長到和左欄一樣高，區塊之間才不會出現大片空白） */
+#cardForm{align-items:start}
+
+/* ===== 收件核對（做法 C 行政）：右欄放寬（.split.rv）；欄位名稱、機構登記的資料固定窄寬，其餘給「文件上的資料」 ===== */
+#receiptForm table th[scope="row"]{width:6.5em;white-space:nowrap}
+#receiptForm table td.mono,#receiptForm table thead th:nth-child(2){width:8.5em}
+#receiptForm table td select,#receiptForm table td input[type=text]{width:100%}
+#receiptForm table td input[type=text]+select{margin-top:6px}
+/* 案件列表：搜尋列在外框上方，表格接在下面（和工作清單同一種外框） */
+.flist .filters{display:flex;flex-wrap:wrap;gap:10px}
+.flist .filters .f:first-child{flex:1 1 320px;max-width:460px}
+.flist .filters .f:nth-child(2){flex:0 0 180px}
+.flist-body{padding:0 16px 8px}
+/* 案件詳情「文件與要求」：文件名稱欄放寬，名稱不要被拆成兩三行；版本欄固定窄寬 */
+#docTable table th:first-child,#docTable table td:first-child{width:24%}
+#docTable table th:nth-child(4),#docTable table td:nth-child(4){width:9.5em}
+#docTable table td:last-child{width:5.5em;text-align:right}
+
+/* ===== 申請人案件頁（做法 C，依樣稿） ===== */
+/* 電腦上放寬（樣稿約 840px）；手機不變 */
+.narrow.fam-case{max-width:880px}
+/* 最上方資訊框：姓名、申請資訊、資料授權與入住契約、申請進度 */
+.fam-head{margin-bottom:14px}
+.fam-head h1{margin:0 0 8px}
+.fam-meta{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 6px;font-size:.92rem;color:var(--muted)}
+.fam-meta .pill{font-size:.9rem}
+.fam-steps-h{font-size:.9rem;color:var(--muted);margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--line2)}
+.fam-head .steps{margin-bottom:0}
+/* 未讀通知提示：一條細框 */
+#noticeLink{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:10px 14px}
+/* 補件進度：一格一項 */
+.req-grid{display:grid;grid-template-columns:repeat(4,minmax(0,auto));gap:2px 18px;justify-content:start;margin-top:4px}
+.req-grid .rq-wide{grid-column:1/-1}
+@media (max-width:640px){ .req-grid{grid-template-columns:1fr 1fr} }
+
+/* ===== 照顧摘要卡（照顧服務員看，做法 C）：同一區塊的欄位連成一個框，欄位名稱欄加寬；需要注意的欄位保留紅色標示 ===== */
+.ccard{gap:0;border:1px solid var(--line);border-radius:4px;background:var(--card);overflow:hidden}
+.ccard>.cblock{border:0;border-radius:0;border-bottom:1px solid var(--line2);grid-template-columns:11.5em 1fr;padding:12px 16px}
+.ccard>.cblock:last-child{border-bottom:0}
+.ccard>.cblock.alert{background:var(--bad-soft);box-shadow:inset 4px 0 0 var(--bad)}
+@media (max-width:640px){ .ccard>.cblock{grid-template-columns:1fr} }
+
+/* ===== 系統管理（做法 C）：權限表的角色名稱不要拆成兩行 ===== */
+#accessCard table td:first-child,#accessCard table th:first-child{white-space:nowrap;width:7em}
+/* 護理文件核對：欄位名稱較長（超過 9 個字，例如「管路照護重點（種類、尺寸…）」、體檢「血液常規（CBC＋DC）：報告是否包含」）時，
+   名稱改放在上面佔整行，避免在左邊窄欄折成好幾行；標籤接在名稱後面 */
+.rvf.rvf-long{grid-template-columns:1fr}
+.rvf.rvf-long .rvf-label{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.rvf.rvf-long .rvf-tags{display:flex;flex-wrap:wrap;gap:2px 10px}
+
+/* ===== 寬度跟著螢幕調整（2026/12/04 客戶要求：版面左右盡量不要留白） =====
+ * 原本內容最寬 1180／1240px，寬螢幕（1920）左右各空 250～390px。改成填滿螢幕、只留固定邊距；
+ * 寬螢幕上多出的寬度由各頁改成多欄排列使用（同時縮短頁面長度）。手機版不變。 */
+.top-in,.subnav,.updbar,main,.site-foot{max-width:none}
+.top-in,.subnav,.updbar,main,.site-foot{padding-left:28px;padding-right:28px}
+@media (min-width:1200px){ body.side-nav .top-in,body.side-nav main,body.side-nav .updbar,body.side-nav .site-foot{max-width:none} }
+@media (max-width:640px){ .top-in,.subnav,.updbar,main,.site-foot{padding-left:14px;padding-right:14px} }
+/* 申請人的表單頁（申請表、同意書、上傳、習慣卡）：欄位拉到整個螢幕寬反而難填，放寬到 1200px；清單類頁面（案件頁、首頁）填滿 */
+.narrow{max-width:1200px}
+.narrow.fam-case,#personalHome,.narrow.fam-wide{max-width:none}
+/* 分頁標籤（js/ui.js tabsHtml）：底線式分頁列 */
+.tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line);margin:8px 0 14px}
+.tabs [role=tab]{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:9px 16px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs [role=tab]:hover{color:var(--accent)}
+.tabs [role=tab][aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs [role=tab]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tab-badge{display:inline-block;min-width:1.4em;padding:0 6px;border-radius:9px;background:var(--bad);color:#fff;font-size:.75rem;text-align:center}
+/* 機構設定表單：寬螢幕兩欄（四個區塊），錯誤訊息與儲存按鈕佔整行 */
+@media (min-width:1100px){ #settingsForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start} #settingsForm>.err,#settingsForm>.row{grid-column:1/-1} }
+/* 申請人案件頁：寬螢幕兩欄（左：要做的事、補件；右：文件進度、歷程、帳號），窄螢幕上下排列 */
+.fam-cols{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
+@media (min-width:1200px){ .fam-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
+/* 照服員的照顧摘要卡：寬螢幕區塊 A、B 左右並排 */
+.care-cols{display:grid;grid-template-columns:1fr;gap:0 18px;align-items:start}
+@media (min-width:1200px){ .care-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
+/* 護理審核照顧摘要卡：寬螢幕三欄（區塊 A｜區塊 B｜資料差異、用藥提示、開放對象） */
+@media (min-width:1280px){ #cardForm{grid-template-columns:repeat(3,minmax(0,1fr))} #cardForm>div.stack:first-of-type{display:contents} }
+
+/* ===== 防止文字被擠壓（2026/12/04 量測：zz-measure 找到的擠壓） =====
+ * 左側選單只在 1200px 以上的螢幕顯示（見上方 @media (min-width:1200px)）；較窄的螢幕改回上方分頁，把 210px 還給內容。
+ * 表格裡的短資料（表頭、列標題、姓名、編號、電話、日期）不折行；需要時表格外框左右捲動，不擠壓文字。 */
+thead th{white-space:nowrap}
+table th[scope="row"]{white-space:nowrap}
+.mono{white-space:nowrap}
+#resRows td:first-child,#assignWait td:nth-child(-n+2),#assignDone td:nth-child(-n+2),#caseRows td:nth-child(-n+2){white-space:nowrap}
+#docListRef td:nth-child(n+3),#docListRef th:nth-child(n+3){white-space:nowrap}
+#accRows td:nth-child(1),#accRows td:nth-child(5){white-space:nowrap}
+/* 申請人案件頁：寬螢幕時「目前要做的事」與文件進度的文件，兩份並排一列（標題、說明、階段小標佔整行）；窄螢幕一份一行 */
+@media (min-width:1200px){
+  #todoHero,#grpTodo,#grpPend,#grpWait{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  #todoHero>:not(.todo),#grpTodo>:not(.todo),#grpPend>:not(.todo),#grpWait>:not(.todo){grid-column:1/-1}
+}

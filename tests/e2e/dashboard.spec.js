@@ -88,8 +88,8 @@ test.describe('行政工作清單', () => {
     await expect(page.locator('nav.subnav [data-tab="home"] .badge')).toHaveText(String(want.length));
     await expect(page.getByRole('link', { name: `待處理（${want.length}）` })).toBeVisible();
     const tile = label => page.locator('.tile').filter({ hasText: label }).locator('.n');
-    await expect(tile('件新申請待確認')).toHaveText(String(want.filter(t => t.tag === '新申請').length));
-    await expect(tile('件收件待核對')).toHaveText(String(want.filter(t => ['收件', '身分'].includes(t.tag)).length));
+    await expect(tile('新申請待確認')).toHaveText(String(want.filter(t => t.tag === '新申請').length));
+    await expect(tile('收件待核對')).toHaveText(String(want.filter(t => ['收件', '身分'].includes(t.tag)).length));
   });
 
   test('個案資料夾：每案一個、預設收合；展開後重新整理仍記得；待辦按鈕連到對應頁面', async ({ page }) => {

@@ -14,7 +14,7 @@
 import { bootPage } from '../page.js';
 import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel } from './services/model.js';
-import { esc, pill, toast, modal, purpose, errText, setFlash } from '../ui.js';
+import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { timelineCard } from './family-ui.js';
 import { reqMailCard, bindReqMailCard } from './mail-ui.js';
 import { TONE, PHASE_TONE, ASSIGN_TONE, NEED_TONE, CATS, SIGNER_LABEL, PASS, slash, md, uiT, stampDate } from './rules/core.js';
@@ -64,11 +64,12 @@ function listPage({ main, D, R }){
   };
   const rows = () => all.filter(matches).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0)).map(c => `<tr><td class="mono">${esc(c.no)}</td><td>${esc(c.patient.name)}</td><td>${esc(R.accName(c.familyId))}<br><span class="small muted">${esc(c.relation)}</span></td><td>${c.nurseId ? esc(R.accName(c.nurseId)) : pill(R.assignState(c), ASSIGN_TONE[R.assignState(c)])}</td><td>${slash(c.plannedAdmit)}</td><td>${c.archived ? pill('已封存', 'mute') : pill(R.phase(c), PHASE_TONE[R.phase(c)])}</td><td><a class="btn sm" href="${c.linkStatus === '待確認' && !c.closed ? `cases.html?view=confirm&case=${c.id}` : caseUrl(c.id)}">查看</a></td></tr>`).join('') || '<tr><td colspan="7" class="empty">沒有符合條件的案件</td></tr>';
   main.innerHTML = `<h1>案件</h1><p class="lead">共 ${all.filter(c => !c.archived).length} 件（不含已封存）。點案件可以查看文件狀態、護理分配狀態、記錄簽約。</p>
-  <div class="filters" role="search">
+  ${/* 改版（2026/12 做法 C）：搜尋與狀態篩選放進列表外框上方（和工作清單相同），搜尋框加寬，提示文字不被截斷 */''}
+  <div class="flist"><div class="filters wb-tools" role="search">
     <label class="f">搜尋<input type="search" id="caseQ" value="${esc(store.q)}" placeholder="住民姓名、編號、申請人、醫院"></label>
     <label class="f">狀態<select id="caseF">${['進行中', '全部', '已結案', '已封存'].concat(Object.keys(PHASE_TONE).filter(p => p !== '已結案')).map(p => `<option ${store.f === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
   </div>
-  <div class="card tbl-wrap"><table><thead><tr><th>編號</th><th>預計入住者</th><th>申請人</th><th>主責護理師</th><th>預計入住</th><th>狀態</th><th></th></tr></thead><tbody id="caseRows">${rows()}</tbody></table></div>`;
+  <div class="tbl-wrap flist-body"><table><thead><tr><th>編號</th><th>預計入住者</th><th>申請人</th><th>主責護理師</th><th>預計入住</th><th>狀態</th><th></th></tr></thead><tbody id="caseRows">${rows()}</tbody></table></div></div>`;
   const q = main.querySelector('#caseQ'), f = main.querySelector('#caseF'), body = main.querySelector('#caseRows');
   q.addEventListener('input', () => { store.q = q.value; sessionStorage.setItem('caseQ', q.value); body.innerHTML = rows(); });
   f.addEventListener('change', () => {
@@ -188,7 +189,9 @@ async function casePage({ main, R, D, M, c }){
   ${p === '待協調' ? coordHero(R, c) : ''}
   ${proofCard(R, c)}
   ${c.archived ? `<div class="notice info">此案件已於 ${esc(c.archived.at)} 封存，原始檔案已刪除，只能查看處理紀錄。</div>` : ''}
-  <div class="stack" style="margin-top:14px">
+  ${/* 改版（2026/12/04 客戶要求：頁面不要太長）：原本基本資料、文件、歷程全部攤開約 5 個螢幕高，改成三個分頁，內容不刪；
+     需要行政處理的提示（記錄簽約、協調、代理權核實）留在分頁上方，一進來就看得到 */''}
+  ${tabsHtml('case', [{ id: 'basic', label: '基本資料', html: `<div class="stack">
     <div class="card"><h2>基本資料</h2><div class="tbl-wrap"><table><tbody>
       <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(c.relation)}）<br><span class="small mono">${esc((R.acct(c.familyId) || {}).phone || '')}</span></td></tr>
       <tr><th scope="row">護理分配</th><td id="assignInfo">${assignHtml(R, c)}</td></tr>
@@ -200,16 +203,18 @@ async function casePage({ main, R, D, M, c }){
       <tr><th scope="row">預計入住日</th><td><div class="row"><input type="date" id="admitEdit" value="${esc(c.plannedAdmit)}" style="max-width:180px" aria-label="預計入住日"><button type="button" class="btn sm" id="admitSave">更新</button></div><span class="small muted">更新後系統會重新檢查文件效期</span></td></tr>
     </tbody></table></div>
     ${!c.closed ? '<p style="margin-top:10px"><button type="button" class="btn sm danger" data-cancel="1">結案（取消、轉介或撤回同意）</button></p>' : `<p class="small muted" style="margin-top:10px">已結案：${esc(c.closed.title)}（決定：${esc(c.closed.at || '')}）</p>`}</div>
+    ${visitCard(c)}</div>` },
+  { id: 'docs', label: '文件與要求', html: `<div class="stack">
     <div class="card" id="docTable"><div class="row between"><h2>文件與要求</h2>${canP ? `<span class="row"><a class="btn sm" href="documents.html?view=add&case=${c.id}&from=case">新增其他文件</a><a class="btn sm" href="documents.html?view=request&case=${c.id}&from=case">要求補件</a></span>` : ''}</div>
     <p class="small muted">文件清單由系統內建。「視情況繳交」的文件請依住民狀況確認本案需要或不需要；尚未確認時不算齊全，也不算申請人缺件。選填文件上傳後一樣要審核。</p><div class="tbl-wrap"><table><thead><tr><th>文件</th><th>要求</th><th>狀態</th><th>版本</th><th></th></tr></thead><tbody>
     ${Object.keys(CATS).filter(key => items.some(i => R.catOf(i) === key)).map(key => `<tr class="cat"><th colspan="5">${key}. ${esc(CATS[key])}</th></tr>` + items.filter(i => R.catOf(i) === key).map(docRow).join('')).join('')}
     </tbody></table></div></div>
     ${reqMailCard(R, D, c, M)}
-  </div>
-  ${visitCard(c)}
-  <div style="margin-top:14px">${timelineCard(R, c)}</div>
-  <div class="card" style="margin-top:14px"><h2>處理紀錄</h2>${(logs || []).length ? `<ul class="tasks">${logs.map(l => `<li class="task"><span class="small muted">${esc(fmt(l.at))}</span><div>${esc(l.action)}</div><span class="small muted">${esc(l.actor_name || '')}</span></li>`).join('')}</ul>` : '<p class="muted">尚無紀錄</p>'}</div>`;
+  </div>` },
+  { id: 'history', label: '歷程與紀錄', html: `<div class="stack">${timelineCard(R, c)}
+  <div class="card"><h2>處理紀錄</h2>${(logs || []).length ? `<ul class="tasks">${logs.map(l => `<li class="task"><span class="small muted">${esc(fmt(l.at))}</span><div>${esc(l.action)}</div><span class="small muted">${esc(l.actor_name || '')}</span></li>`).join('')}</ul>` : '<p class="muted">尚無紀錄</p>'}</div></div>` }])}`;
   bindCase(main, R, c);
+  bindTabs(main, 'case');
   bindReqMailCard(main, c);
 }
 

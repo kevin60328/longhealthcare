@@ -72,6 +72,7 @@ test('行政從工作清單確認申請 → 護理分配 → 行政登錄參訪 
   await page.goto(`/cases.html?case=${f.caseId}`);
   await expect(page.locator('#assignInfo')).toContainText('已分配');
   await expect(page.locator('#assignInfo')).toContainText('黃護理師');
+  await page.getByRole('tab', { name: '基本資料' }).click();   // 案件詳情分成分頁（2026/12/04）：參訪與保證金在「基本資料」
   await page.getByRole('button', { name: '編輯' }).click();
   await page.locator('#vSt').selectOption('已預約');
   await page.getByRole('button', { name: '儲存' }).click();
@@ -108,6 +109,7 @@ test('協調（待協調 → 協調完成可以收治）→ 記錄簽約 → 結
   await page.getByRole('button', { name: '家屬已簽約' }).click();
   await expect(page.locator('.toast')).toHaveText('已記錄入住契約');
   await expect(page.locator('main')).toContainText('已簽約（');
+  await page.getByRole('tab', { name: '基本資料' }).click();   // 結案按鈕在「基本資料」分頁
   await page.getByRole('button', { name: '結案（取消、轉介或撤回同意）' }).click();
   await page.locator('#ccType').selectOption('轉介其他機構');
   await page.locator('#ccNote').fill('家屬決定轉往鄰近機構');

@@ -334,7 +334,8 @@ async function receiptPage({ main, R, c, it, back, from }){
   ${(it.parts || []).length ? `<div class="notice info" style="margin-bottom:12px">這份體檢報告依機構要求應包含：${esc(partsText(it))}。<strong>包含哪些項目由護理逐項核對</strong>；明顯缺頁時可以先要求補件。</div>` : ''}
   ${v.fromItem ? `<div class="notice info" style="margin-bottom:12px">申請人沿用「${esc(fromName)}」第 ${v.fromItem.v} 版的檔案，請確認其中確實包含${esc(it.name)}。</div>` : ''}
   ${v.idNote ? `<div class="notice warn" style="margin-bottom:12px">先前標示身分待確認：${esc(v.idNote)}</div>` : ''}
-  <div class="split">${docView(it, v)}
+  ${/* 改版（2026/12 做法 C）：右欄放寬（class rv，與護理文件核對相同比例），比對表格的「文件上的資料」欄才不會被擠壓 */''}
+  <div class="split rv">${docView(it, v)}
   <form class="stack" id="receiptForm" novalidate>
     <div class="card"><h2>逐項比對</h2><div class="tbl-wrap"><table><thead><tr><th>欄位</th><th>機構登記的資料</th><th data-req>文件上的資料（逐項比對）</th></tr></thead><tbody>
     ${ID_ROWS.filter(([k]) => prof.rows.includes(k)).map(([k, label]) => `<tr><th scope="row">${label}</th><td class="mono">${esc(c.patient[k])}</td><td><select name="m-${k}" aria-label="${label}比對結果"><option value="">請選擇</option><option value="相符">相符</option><option value="不符">不符</option>${k === 'name' ? '' : '<option value="沒有">文件上沒有</option>'}</select></td></tr>`).join('')}

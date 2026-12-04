@@ -5,7 +5,7 @@
  *   settings.html?view=accounts      帳號管理：核准／退回員工申請、停用／啟用、變更角色、案件分配權限、重設臨時密碼
  *   settings.html?view=org           機構設定：機構資料、補件期限、保存天數、合作醫院、入住流程順序；內建文件清單（唯讀）；資料存取與權限說明
  *   settings.html?view=archive       結案與封存：保存期限、封存（刪除原始檔案）、延長保存
- *   settings.html?view=logs          操作紀錄（每頁 50 筆，只能查詢）
+ *   settings.html?view=logs          操作紀錄（每頁 20 筆，只能查詢）
  *   settings.html?view=mail-errors   寄送異常（新增）：寄送失敗、寄送中逾時、待寄送太久、補件存在但沒有通知工作
  *   settings.html?view=testdata      測試資料（只在測試環境）：建立或恢復 T-A～T-D
  *
@@ -14,7 +14,7 @@
 import { bootPage } from '../page.js';
 import { supabase } from '../api/supabase.js';
 import { toStamp, todayTW } from './services/model.js';
-import { esc, pill, toast, modal, purpose, errText, setFlash } from '../ui.js';
+import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { isTestEnv } from '../config.js';
 import { CATS, NEED_WORD, PHASE_TONE, slash, d2n } from './rules/core.js';
 import { ROLE_NAME } from './rules/account.js';
@@ -83,7 +83,7 @@ async function orgPage({ main }){
     supabase().from('doc_catalog').select('*').eq('on_demand', false).order('sort'), supabase().from('doc_catalog_parts').select('catalog_key, name, sort').order('sort')]);
   for (const r of [o, h, cat, parts]) if (r.error) throw r.error;
   const org = o.data, partsOf = k => parts.data.filter(p => p.catalog_key === k);
-  const docList = `<details class="card stack" id="docListRef"><summary><strong>內建入住文件清單（${cat.data.length} 項＋聯絡人表單＋資料授權線上簽署）</strong></summary>
+  const docList = `<details class="card stack" id="docListRef" open><summary><strong>內建入住文件清單（${cat.data.length} 項＋聯絡人表單＋資料授權線上簽署）</strong></summary>
     <p class="small notice warn">檢查項目與有效天數是本系統<strong>示範機構的參考設定</strong>，不是全國通用規定。</p>
     <div class="tbl-wrap"><table><thead><tr><th>文件</th><th>是否需要繳交</th><th>什麼時候要交</th><th>有效天數</th><th>核對</th></tr></thead><tbody>${Object.keys(CATS).map(k => { const rs = cat.data.filter(r => r.cat === k); const extra = k === 'A' ? '<tr><td>緊急聯絡人資料</td><td>需要填寫（系統表單）</td><td>評估前</td><td>—</td><td>—</td></tr>' : k === 'E' ? '<tr><td>個人資料蒐集、處理及利用同意書</td><td>需要簽署（線上簽署）</td><td>一開始</td><td>—</td><td>—</td></tr>' : k === 'G' ? '<tr><td colspan="5" class="small muted">行政依個案在案件頁新增（不需要管理員設定）</td></tr>' : ''; return `<tr class="cat"><th colspan="5">${k}. ${esc(CATS[k])}</th></tr>` + rs.map(r => `<tr><td>${esc(r.name)}${partsOf(r.key).length ? `<br><span class="small muted">核對項目：${esc(partsOf(r.key).map(p => p.name).join('、'))}</span>` : ''}</td><td>${esc(NEED_WORD[r.need])}${r.cond ? `<br><span class="small muted">${esc(r.cond)}</span>` : ''}</td><td>${r.stage === '入住前' ? '簽約後（入住前）' : '評估前'}</td><td>${r.valid_days || '不限'}</td><td>${r.medical ? '護理' : '行政'}</td></tr>`).join('') + extra; }).join('')}</tbody></table></div></details>`;
   const access = `<div class="card stack" id="accessCard"><h2>資料存取與權限</h2>
@@ -91,7 +91,8 @@ async function orgPage({ main }){
     <div class="tbl-wrap"><table><thead><tr><th>角色</th><th>能看到的範圍</th><th>實際的保護方式</th></tr></thead><tbody>${ACCESS_ROWS.map(r => `<tr><td>${esc(r[0])}</td><td class="small">${esc(r[1])}</td><td class="small">${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted">文件檔案放在私有儲存空間，以 10 分鐘有效的網址存取；service role 金鑰、Claude API key 只放在後端（Edge Functions），不在前端。</p></div>`;
   main.innerHTML = `<h1>機構設定</h1>${purpose('設定機構資料、補件期限與入住流程順序。入住文件清單由系統內建，不需要另外設定；個案的特殊文件由行政在案件頁新增。')}
-  <form class="stack" id="settingsForm" novalidate>
+  ${/* 改版（2026/12/04 客戶要求：頁面不要太長）：設定表單、內建文件清單、資料存取與權限分成三個分頁，內容不變；表單的四個區塊在寬螢幕排成兩欄 */''}
+  ${tabsHtml('org', [{ id: 'settings', label: '機構設定', html: `<form class="stack" id="settingsForm" novalidate>
     <div class="card stack"><h2>機構資料</h2>
       <label class="f">機構名稱<input type="text" name="name" value="${esc(org.name)}"></label>
       <div class="grid2"><label class="f">聯絡電話<input type="text" name="phone" value="${esc(org.phone)}"></label><label class="f">服務時間<input type="text" name="hours" value="${esc(org.hours)}"></label></div></div>
@@ -111,7 +112,8 @@ async function orgPage({ main }){
       <p class="small muted" style="margin:0">變更只影響之後新建的申請；已建立的案件維持建立時的流程。</p></div>
     <div class="err" id="setErr" role="alert"></div>
     <div class="row end"><button type="submit" class="btn primary">儲存設定</button></div>
-  </form>${docList}${access}`;
+  </form>` }, { id: 'doclist', label: '內建文件清單', html: docList }, { id: 'access', label: '資料存取與權限', html: access }])}`;
+  bindTabs(main, 'org');
   const f = main.querySelector('#settingsForm');
   f.addEventListener('submit', async e => {
     e.preventDefault(); const d = new FormData(f), btn = f.querySelector('button[type=submit]'); if (btn.disabled) return;
@@ -132,7 +134,8 @@ async function archivePage({ main }){
     .sort((a, b) => (a.c.archived_at ? 1 : 0) - (b.c.archived_at ? 1 : 0) || b.age - a.age);
   const dueN = rows.filter(x => x.due).length;
   main.innerHTML = `<h1>結案與封存</h1>${purpose(`未入住的案件結案後保存 ${keep} 天（可在機構設定修改）。到期後請封存：系統會<strong>刪除原始檔案</strong>，只保留結案原因與操作紀錄。封存後無法復原。有法定保存義務、爭議或調查時，請先按「延長保存」。本版由管理員手動執行，到期自動刪除屬第二階段。`)}
-  <div class="tiles"><div class="tile ${dueN ? 'alert' : ''}"><div class="n">${dueN}</div>件已到保存期限</div><div class="tile"><div class="n">${rows.filter(x => !x.c.archived_at).length}</div>件已結案保存中</div><div class="tile"><div class="n">${rows.filter(x => x.c.archived_at).length}</div>件已封存</div></div>
+  ${/* 數字格：數字放上面、下面只放完整標籤（2026/12 使用者對工作清單數字格的決定，這裡比照） */''}
+  <div class="tiles"><div class="tile ${dueN ? 'alert' : ''}"><div class="n">${dueN}</div>已到保存期限</div><div class="tile"><div class="n">${rows.filter(x => !x.c.archived_at).length}</div>已結案保存中</div><div class="tile"><div class="n">${rows.filter(x => x.c.archived_at).length}</div>已封存</div></div>
   <div class="card tbl-wrap"><table><thead><tr><th>編號</th><th>住民</th><th>結案原因</th><th>結案日</th><th>狀態</th><th></th></tr></thead><tbody id="arcRows">
   ${rows.map(({ c, d, age, due, hold }) => `<tr data-no="${esc(c.no)}"><td class="mono">${esc(c.no)}</td><td>${esc(c.name)}</td><td class="small">${esc(c.closed_reason || c.closed_title || '')}</td><td>${slash(d)}<br><span class="small muted">已 ${age} 天</span></td><td>${c.archived_at ? pill('已封存', 'mute') + `<br><span class="small muted">${esc(toStamp(c.archived_at))}</span>` : due ? pill('已到期', 'bad') : pill(`還有 ${keep - age} 天`, 'info')}</td><td>${c.archived_at ? (c.archive_status === '處理未完成' ? pill('處理未完成', 'bad') : '') : hold ? `${pill('延長保存', 'warn')}<br><span class="small muted">至 ${slash(hold.until)}（${esc(hold.type)}）</span>` : `<span class="row"><button type="button" class="btn sm ${due ? 'danger' : ''}" data-archive="${c.id}">封存</button><button type="button" class="btn sm" data-hold="${c.id}">延長保存</button></span>`}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">目前沒有結案的案件。</td></tr>'}
   </tbody></table></div>`;
@@ -150,9 +153,10 @@ async function archivePage({ main }){
         done(data.failed ? `有 ${data.failed} 份檔案刪除失敗，狀態為「處理未完成」` : '已封存'); return ''; } }); }));
 }
 
-/* ========== 操作紀錄（原型 adminLogs；正式版每頁 50 筆，可往前翻頁） ========== */
+/* ========== 操作紀錄（原型 adminLogs；正式版每頁 20 筆，可往前翻頁） ========== */
 async function logsPage({ main, params }){
-  const size = 50, page = Math.max(0, Number(params.get('page')) || 0);
+  /* 每頁 20 筆（2026/12/04 客戶要求頁面不要太長；原本 50 筆約 4.5 個螢幕高） */
+  const size = 20, page = Math.max(0, Number(params.get('page')) || 0);
   const { data, error, count } = await supabase().from('audit_logs').select('id, at, actor_name, role, action, cases(no)', { count: 'exact' }).order('id', { ascending: false }).range(page * size, page * size + size - 1);
   if (error) throw error;
   const pages = Math.max(1, Math.ceil((count || 0) / size));

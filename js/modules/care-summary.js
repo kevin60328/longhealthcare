@@ -165,12 +165,13 @@ async function careCard({ main }, caseId){
     ${careLang !== 'zh' ? '<p class="small muted" id="langNote">欄位標題的印尼文、越南文翻譯尚未經母語人士確認；內容仍是中文。</p>' : ''}
     <p class="lead">${esc(L.arrive)}：${slash(k.planned_admit)}　第 ${k.v} 版，${esc(toStamp(k.opened_at) || '')} 由 ${esc(k.opened_by_name || '')} 確認</p>
     ${ch.length ? `<div class="card hero warn" style="margin-bottom:12px" id="staleNote"><h2>資料已更新，需重新確認／產生摘要卡</h2><p>這張卡依據的資料已更新（${esc(ch.join('、'))}），護理師正在重新確認。標示「請問護理站」的欄位不要照舊內容照顧，請先詢問護理站。</p></div>` : ''}
-    ${card.layout === 2 ? `<h2 style="margin-top:6px">A. ${esc(L.secA)}</h2>` : ''}
+    ${/* 寬螢幕上區塊 A、B 左右並排（2026/12/04 客戶要求：頁面不要太長）；窄螢幕上下排列 */''}
+    <div class="care-cols"><div>${card.layout === 2 ? `<h2 style="margin-top:6px">A. ${esc(L.secA)}</h2>` : ''}
     <div class="ccard">${card.layout === 2 ? '' : block('call')}${card.layout === 2 ? block('dx') : ''}${block('allergy', true)}${block('risk', true)}
       <div class="cblock alert" data-k="hint">${lab('hint')}<div class="cv">${staleF.has('hint') ? '用藥資料已更新，請問護理站' : card.hints && card.hints.length ? card.hints.map(esc).join('<br>') : '無'}<div>${srcTag('nurse')}</div></div></div>
       ${block('move')}${block('food')}${block('tube')}${card.layout === 2 ? block('wound') : block('habit')}</div>
     ${(card.pending || []).filter(pd => pd.show !== false).length ? `<div class="ccard" style="margin-top:10px">${card.pending.filter(pd => pd.show !== false).map(pd => `<div class="cblock alert"><div class="cl">${esc(L.pending)}${careLang !== 'zh' ? `<small>${LANG.zh.pending}</small>` : ''}</div><div class="cv">${esc(pd.label)}：家屬提到「${esc(pd.fam)}」，與已確認資料「${esc(pd.conf)}」不同，護理站確認中。照顧前請先問護理站。<div>${srcTag('pend')}</div></div></div>`).join('')}</div>` : ''}
-    ${card.layout === 2 ? `<h2 style="margin-top:18px">B. ${esc(L.secB)}</h2><p class="small muted">由家屬提供，幫助您認識住民；不是醫療或護理判斷。</p><div class="ccard">${CARD_B.map(([key]) => block(key)).join('')}</div>` : ''}
+    </div>${card.layout === 2 ? `<div><h2 style="margin-top:6px">B. ${esc(L.secB)}</h2><p class="small muted">由家屬提供，幫助您認識住民；不是醫療或護理判斷。</p><div class="ccard">${CARD_B.map(([key]) => block(key)).join('')}</div></div>` : ''}</div>
     <p class="help">內容只能查看，不能修改。有疑問請問護理站。</p>`;
     main.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { careLang = b.dataset.lang; render(); }));
   };

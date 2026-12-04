@@ -104,36 +104,40 @@ function workHome(ctx){
   const { D, R, M, main, params } = ctx;
   const nurse = M.role === 'nurse', tab = params.get('tab') === 'done' ? 'done' : 'todo';
   const t = R.tasks();
-  const tabs = `<div class="seg" role="group" aria-label="工作清單" style="margin-bottom:12px"><a class="seg-a" href="dashboard.html" aria-pressed="${tab !== 'done'}">待處理（${t.filter(x => !x.opt).length}）</a><a class="seg-a" href="dashboard.html?tab=done" aria-pressed="${tab === 'done'}">已完成</a></div>`;
+  const tabs = `<div class="seg" role="group" aria-label="工作清單"><a class="seg-a" href="dashboard.html" aria-pressed="${tab !== 'done'}">待處理（${t.filter(x => !x.opt).length}）</a><a class="seg-a" href="dashboard.html?tab=done" aria-pressed="${tab === 'done'}">已完成</a></div>`;
   if (tab === 'done'){
-    main.innerHTML = `<h1>${nurse ? '我的工作清單' : '工作清單'}</h1>${tabs}${doneFolders(ctx)}${resolvedCard(ctx.resolved)}`;
+    main.innerHTML = `<h1>${nurse ? '我的工作清單' : '工作清單'}</h1>${doneFolders(ctx, tabs)}${resolvedCard(ctx.resolved)}`;
     return bindFolders(ctx, () => workHome(ctx));
   }
   let head;
   if (nurse){
     const waitN = M.canAssignNurse ? Object.values(D.cases).filter(c => R.assignState(c) === '待分配').length : 0;
-    head = `<h1>我的工作清單</h1><p class="lead">只列出指派給您的住民。</p>${tabs}${waitN ? `<div class="notice warn row between" style="margin-bottom:12px"><span>有 ${waitN} 件案件等待分配主責護理師</span><a class="btn sm primary" href="cases.html?view=assign">前往案件分配</a></div>` : ''}`;
+    head = `<h1>我的工作清單</h1><p class="lead">只列出指派給您的住民。</p>${waitN ? `<div class="notice warn row between" style="margin-bottom:12px"><span>有 ${waitN} 件案件等待分配主責護理師</span><a class="btn sm primary" href="cases.html?view=assign">前往案件分配</a></div>` : ''}`;
   } else {
     const cnt = tag => t.filter(x => x.tag === tag).length, fu = R.followupRows(), famOd = fu.filter(r => r.od).length;
-    head = `<h1>今天要處理的事</h1><p class="lead">依個案分組（以案件編號區分，同名也不會合併）。展開個案即可看到本階段待辦、等待其他角色的事項與已完成工作。</p>${tabs}
+    head = `<h1>今天要處理的事</h1><p class="lead">依個案分組（以案件編號區分，同名也不會合併）。展開個案即可看到本階段待辦、等待其他角色的事項與已完成工作。</p>
+    ${/* 數字格（2026/12 使用者決定）：數字放上面，下面只放完整的標籤，不再用「件／項」單位開頭（原本讀成「件新申請待確認」） */''}
     <div class="tiles">
-      <div class="tile ${cnt('新申請') ? 'alert' : ''}"><div class="n">${cnt('新申請')}</div>件新申請待確認</div>
-      <div class="tile ${cnt('收件') + cnt('身分') ? 'alert' : ''}"><div class="n">${cnt('收件') + cnt('身分')}</div>件收件待核對</div>
-      <div class="tile ${cnt('日期') ? 'alert' : ''}"><div class="n">${cnt('日期')}</div>件日期待核對</div>
-      <div class="tile ${cnt('要求') ? 'alert' : ''}"><div class="n">${cnt('要求')}</div>項條件式文件待確認</div>
-      <a class="tile ${famOd ? 'alert' : ''}" href="documents.html?view=followup&from=home"><div class="n">${fu.length}</div>項等申請人補件${famOd ? `（${famOd} 項逾期）` : ''} →</a>
+      <div class="tile ${cnt('新申請') ? 'alert' : ''}"><div class="n">${cnt('新申請')}</div>新申請待確認</div>
+      <div class="tile ${cnt('收件') + cnt('身分') ? 'alert' : ''}"><div class="n">${cnt('收件') + cnt('身分')}</div>收件待核對</div>
+      <div class="tile ${cnt('日期') ? 'alert' : ''}"><div class="n">${cnt('日期')}</div>日期待核對</div>
+      <div class="tile ${cnt('要求') ? 'alert' : ''}"><div class="n">${cnt('要求')}</div>條件式文件待確認</div>
+      <a class="tile ${famOd ? 'alert' : ''}" href="documents.html?view=followup&from=home"><div class="n">${fu.length}</div>等申請人補件${famOd ? `（${famOd} 項逾期）` : ''} →</a>
     </div>`;
   }
-  main.innerHTML = head + conflictsCard(ctx.conflicts) + caseFolders(ctx, t);
+  main.innerHTML = head + conflictsCard(ctx.conflicts) + caseFolders(ctx, t, tabs);
   bindFolders(ctx, () => workHome(ctx));
   bindConflicts(ctx);
 }
 
 const fullLink = (c, M) => M.role === 'staff' ? `<a class="btn sm" href="cases.html?case=${c.id}&from=home">完整個案資料</a>` : c.nurseId === M.id ? `<a class="btn sm" href="assessment.html?case=${c.id}&from=home">完整住民資料</a>` : '<span class="small muted">已移交，只保留處理摘要</span>';
-const taskLi = (x, D) => `<li class="task">${P(x.tag, x.tone)}${x.opt ? ' ' + pill('選填', 'mute') : ''}<div><div class="what">${esc(x.what)}</div><div class="small muted">${esc(x.why)}</div></div><a class="btn primary" href="${goUrl(x.go, D)}">${esc(x.btn || '處理')}</a></li>`;
+/* 住民資料分成分頁後（2026/12/04），照護需求、診斷、習慣卡的待辦直接開在對應分頁 */
+const RESIDENT_TAB = { '需求': 'care', '診斷': 'care', '習慣卡': 'habit' };
+const taskHref = (x, D) => goUrl(x.go, D) + (x.go && x.go[0] === 'resident' && RESIDENT_TAB[x.tag] ? '#tab=' + RESIDENT_TAB[x.tag] : '');
+const taskLi = (x, D) => `<li class="task">${P(x.tag, x.tone)}${x.opt ? ' ' + pill('選填', 'mute') : ''}<div><div class="what">${esc(x.what)}</div><div class="small muted">${esc(x.why)}</div></div><a class="btn primary" href="${taskHref(x, D)}">${esc(x.btn || '處理')}</a></li>`;
 
 /* 個案資料夾（原型 caseFolders）：依案件編號分組、預設收合、記住展開狀態 */
-function caseFolders({ D, R, M }, t){
+function caseFolders({ D, R, M }, t, tabs){
   const groups = {}, other = [];
   t.forEach(x => { if (!x.c) return other.push(x); (groups[x.c.id] = groups[x.c.id] || { c: x.c, todo: [] }).todo.push(x); });
   /* 護理：負責中的住民即使目前沒有待辦也列出（收合），看得到在等誰 */
@@ -143,7 +147,7 @@ function caseFolders({ D, R, M }, t){
   list.forEach(g => { g.last = R.lastAt(g.c); g.req = g.todo.filter(x => !x.opt); g.opt = g.todo.filter(x => x.opt); g.n = g.req.length; g.alert = g.req.filter(x => x.tone === 'bad').length; });
   list.sort(sort === 'count' ? (a, b) => (b.n - a.n) || (b.alert - a.alert) || b.last.localeCompare(a.last) : (a, b) => b.last.localeCompare(a.last) || (b.n - a.n));
   const folder = g => { const c = g.c, wait = R.waitingOthers(c), nx = R.nextStage(c), dn = R.doneOf(c), p = R.phase(c);
-    return `<details class="folder" data-case="${esc(c.id)}" data-fk="${esc(c.id)}" ${open[c.id] === true ? 'open' : ''}><summary><span class="fname">${esc(c.patient.name)}</span><span class="small mono muted">${esc(c.no || c.id)}</span>${pill(p, PHASE_TONE[p])}${pill(`必要待辦 ${g.n}`, g.n ? 'warn' : 'mute')}${g.opt.length ? pill(`選填／提醒 ${g.opt.length}`, 'mute') : ''}${g.alert ? pill(`警示 ${g.alert}`, 'bad') : ''}<span class="small muted">最近更新 ${esc(g.last)}</span></summary>
+    return `<details class="folder" data-case="${esc(c.id)}" data-fk="${esc(c.id)}" ${open[c.id] === true ? 'open' : ''}><summary class="frow"><span class="fname">${esc(c.patient.name)}</span><span class="small mono muted">${esc(c.no || c.id)}</span><span>${pill(p, PHASE_TONE[p])}</span><span class="fcnt">${pill(`必要待辦 ${g.n}`, g.n ? 'warn' : 'mute')}${g.opt.length ? pill(`選填／提醒 ${g.opt.length}`, 'mute') : ''}${g.alert ? pill(`警示 ${g.alert}`, 'bad') : ''}</span><span class="small muted">最近更新 ${esc(g.last)}</span></summary>
     <div class="fbody">
       <h3>本階段必要待辦（${g.n}）</h3>${g.n ? `<ul class="tasks">${g.req.map(x => taskLi(x, D)).join('')}</ul>` : '<p class="small muted" style="margin:0">目前沒有必要待辦。</p>'}
       ${g.opt.length ? `<h3>選填／提醒（${g.opt.length}）<span class="small muted" style="font-weight:400">　不計入必要待辦，也不影響收治評估</span></h3><ul class="tasks">${g.opt.map(x => taskLi(x, D)).join('')}</ul>` : ''}
@@ -151,17 +155,18 @@ function caseFolders({ D, R, M }, t){
       ${nx.text || nx.later.length ? `<details style="margin-top:10px"><summary class="small"><strong>下一階段預告</strong>（不列入待辦數）</summary><p class="small" style="margin:4px 0">${esc(nx.text)}</p>${nx.later.length ? `<p class="small muted" style="margin:0">後續要準備：${esc(nx.later.map(i => i.name).join('、'))}</p>` : ''}</details>` : ''}
       <details style="margin-top:10px"><summary class="small"><strong>已完成工作（${dn.length}）</strong></summary>${dn.length ? `<ul class="small" style="margin:4px 0 0 18px">${dn.slice(0, 30).map(e => `<li><span class="mono">${esc(e.at)}</span> ${esc(e.t)}${e.note ? '：' + esc(e.note) : ''}（${esc(R.accName(e.by))}${M.role === 'nurse' && c.nurseId !== M.id ? '，已移交' : ''}）</li>`).join('')}</ul>` : '<p class="small muted">尚無紀錄。</p>'}</details>
       <p style="margin:10px 0 0">${fullLink(c, M)}</p></div></details>`; };
-  return `<div class="wb-tools"><label class="f small">搜尋住民姓名或案件編號<input type="search" id="wbQ" value="${esc(store.sget('wbQ', ''))}" placeholder="例：林春風、C-0008"></label><label class="f small">排序<select id="wbSort"><option value="recent" ${sort === 'recent' ? 'selected' : ''}>最近更新</option><option value="count" ${sort === 'count' ? 'selected' : ''}>待辦數量</option></select></label></div>
-  <div id="folders">${list.map(folder).join('') || `<p class="empty">${q ? '找不到符合的案件。' : '目前沒有待處理的事。'}</p>`}${other.length ? `<div class="card"><h3>其他</h3><ul class="tasks">${other.map(x => taskLi(x, D)).join('')}</ul></div>` : ''}</div>`;
+  /* 改版（2026/12 做法 C，樣稿）：搜尋、排序、待處理／已完成放同一排工具列；下面是有欄位標題的資料夾列表 */
+  return `<div class="flist"><div class="wb-tools"><label class="f small">搜尋住民姓名或案件編號<input type="search" id="wbQ" value="${esc(store.sget('wbQ', ''))}" placeholder="例：林春風、C-0008"></label><label class="f small wb-sort">排序<select id="wbSort"><option value="recent" ${sort === 'recent' ? 'selected' : ''}>最近更新</option><option value="count" ${sort === 'count' ? 'selected' : ''}>待辦數量</option></select></label>${tabs}</div>
+  ${list.length ? '<div class="fhead frow" aria-hidden="true"><span>住民</span><span>案件編號</span><span>階段</span><span>待辦</span><span>最近更新</span></div>' : ''}<div id="folders">${list.map(folder).join('') || `<p class="empty">${q ? '找不到符合的案件。' : '目前沒有待處理的事。'}</p>`}</div></div>${other.length ? `<div class="card"><h3>其他</h3><ul class="tasks">${other.map(x => taskLi(x, D)).join('')}</ul></div>` : ''}`;
 }
 
 /* 已完成工作（原型 doneFolders）：從處理歷程整理，依案件分組 */
-function doneFolders({ R, M }){
+function doneFolders({ R, M }, tabs){
   const done = R.doneWork(), g = {}, open = store.get('wbOpen', {});
   done.forEach(e => { (g[e.c.id] = g[e.c.id] || { c: e.c, ev: [] }).ev.push(e); });
   const q = store.sget('wbQ', '').trim().toLowerCase();
   const list = Object.values(g).filter(x => !q || String(x.c.patient.name).toLowerCase().includes(q) || String(x.c.no || '').toLowerCase().includes(q));
-  return `<div class="wb-tools"><label class="f small">搜尋住民姓名或案件編號<input type="search" id="wbQ" value="${esc(store.sget('wbQ', ''))}"></label></div><div id="doneList">${list.map(x => `<details class="folder" data-case="${esc(x.c.id)}" data-fk="d:${esc(x.c.id)}" ${open['d:' + x.c.id] === true ? 'open' : ''}><summary><span class="fname">${esc(x.c.patient.name)}</span><span class="small mono muted">${esc(x.c.no || x.c.id)}</span>${pill(`已完成 ${x.ev.length}`, 'ok')}${M.role === 'nurse' && x.c.nurseId !== M.id ? pill('已移交', 'mute') : ''}</summary><div class="fbody tbl-wrap"><table><thead><tr><th>日期時間</th><th>完成的工作</th><th>處理人員</th></tr></thead><tbody>${x.ev.map(e => `<tr><td class="small mono">${esc(e.at)}</td><td>${esc(e.t)}${e.note ? `<br><span class="small muted">${esc(e.note)}</span>` : ''}${M.role === 'nurse' && x.c.nurseId !== M.id ? ' ' + pill('已移交', 'mute') : ''}</td><td>${esc(R.accName(e.by))}</td></tr>`).join('')}</tbody></table><p style="margin:8px 0 0">${fullLink(x.c, M)}</p></div></details>`).join('') || '<p class="empty">尚無已完成的工作。</p>'}</div>`;
+  return `<div class="flist"><div class="wb-tools"><label class="f small">搜尋住民姓名或案件編號<input type="search" id="wbQ" value="${esc(store.sget('wbQ', ''))}"></label>${tabs}</div><div id="doneList">${list.map(x => `<details class="folder" data-case="${esc(x.c.id)}" data-fk="d:${esc(x.c.id)}" ${open['d:' + x.c.id] === true ? 'open' : ''}><summary><span class="fname">${esc(x.c.patient.name)}</span><span class="small mono muted">${esc(x.c.no || x.c.id)}</span>${pill(`已完成 ${x.ev.length}`, 'ok')}${M.role === 'nurse' && x.c.nurseId !== M.id ? pill('已移交', 'mute') : ''}</summary><div class="fbody tbl-wrap"><table><thead><tr><th>日期時間</th><th>完成的工作</th><th>處理人員</th></tr></thead><tbody>${x.ev.map(e => `<tr><td class="small mono">${esc(e.at)}</td><td>${esc(e.t)}${e.note ? `<br><span class="small muted">${esc(e.note)}</span>` : ''}${M.role === 'nurse' && x.c.nurseId !== M.id ? ' ' + pill('已移交', 'mute') : ''}</td><td>${esc(R.accName(e.by))}</td></tr>`).join('')}</tbody></table><p style="margin:8px 0 0">${fullLink(x.c, M)}</p></div></details>`).join('') || '<p class="empty">尚無已完成的工作。</p>'}</div></div>`;
 }
 
 /* 資料夾展開狀態、搜尋、排序 */

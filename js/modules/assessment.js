@@ -18,7 +18,7 @@ import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel, toStamp } from './services/model.js';
 import { openFile, OCR_TYPES, fileViewHtml } from './services/files.js';
 import { syncReqMails } from './mail-ui.js';
-import { esc, pill, toast, modal, purpose, errText, setFlash } from '../ui.js';
+import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { timelineCard } from './family-ui.js';
 import { TONE, PHASE_TONE, ASSIGN_TONE, NEED_TONE, CATS, HABIT_LABEL, RESULTS, PASS, slash, uiT, isDate } from './rules/core.js';
 import { fieldDefs } from './rules/fields.js';
@@ -132,12 +132,15 @@ function residentPage({ main, R, c }){
   const reqs = R.caseItems(c.id).filter(i => R.nurseCanSee(i) && R.openFormalReq(i, c));
   const a = c.assessment, hl = R.habitLines(c), hs = R.habitStatus(c), rows = CARD_B.filter(([k]) => hl[k]);
   const docUrl = i => `documents.html?view=doc&case=${c.id}&item=${i.dbId}`;
+  const needN = R.canProcess(c) ? R.caseItems(c.id).filter(i => R.nurseCond(i) && (R.condPending(i) || R.needAskOpen(i))).length : 0;
+  const habitWait = ['待審核', '有疑義／待確認', '資料已變更，需重新確認'].includes(R.habitState(c));
   /* 照顧摘要卡的修訂、停用在 care-summary.html（階段 8）；這裡只顯示狀態並連過去 */
   const cardBox = card && card.status !== '草稿' ? `<div class="card stack" id="cardBox"><h2>照顧摘要卡</h2><p>目前：第 ${card.v} 版　${pill(card.status, card.status === '已開放' ? 'ok' : 'mute')}${R.cardChanged(c).length ? ' ' + pill('待重新審核', 'warn') : ''}　審核：${esc(R.accName(card.by))}，${esc(card.at || '')}</p><p><a class="btn" href="care-summary.html?case=${c.id}">管理照顧摘要卡</a></p></div>` : '';
   main.innerHTML = `${backLink(FROM === 'home' ? homeUrl() : 'assessment.html', FROM === 'home' ? '回到工作清單' : '回到負責住民')}<h1>${esc(c.patient.name)}</h1>
   <p class="lead">預計入住 ${slash(c.plannedAdmit)}　${pill(p, PHASE_TONE[p])}</p>
-  <nav class="row small" aria-label="個案總覽" style="margin-bottom:10px"><a href="#sec-info">基本資訊</a><a href="#sec-med">已確認醫療資訊</a><a href="#sec-dx">診斷</a><a href="#needCard">照護需求</a><a href="#sec-docs">文件與補件</a><a href="#sec-habit">生活習慣卡</a><a href="#timeline">處理歷程</a></nav>
-  <div class="grid2" style="margin-bottom:14px">
+  ${/* 改版（2026/12/04 客戶要求：頁面不要太長）：原本全部攤開約 5 個螢幕高，改成五個分頁（原本的頁內目錄改成分頁），內容與 id 不變。
+     分頁上的數字：照護需求尚待判斷幾項、習慣卡是否待初審（提醒用）。從工作清單的待辦點進來會直接開在對應分頁（dashboard.js taskLi） */''}
+  ${tabsHtml('resident', [{ id: 'overview', label: '總覽', html: `<div class="grid2" style="margin-bottom:14px">
     <div class="card" id="sec-info"><h2>案件資訊</h2><table><tbody>
       <tr><th scope="row">案件編號</th><td class="mono">${esc(c.no)}</td></tr><tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}（${slash(c.patient.birth)}）</td></tr>
       <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(c.relation)}）</td></tr><tr><th scope="row">流程</th><td>${esc(c.flowMode)}</td></tr>
@@ -149,14 +152,19 @@ function residentPage({ main, R, c }){
       <tr><th scope="row">入住契約</th><td>${R.contractSigned(c) ? '已簽約（' + esc(c.signedAt) + '）' : '尚未簽約'}</td></tr>
       <tr><th scope="row">生活習慣卡</th><td>${pill(R.habitState(c), HR_TONE[R.habitState(c)])}</td></tr></tbody></table></div>
   </div>
-  <div class="grid2">
-    <div class="stack"><div class="card" id="sec-med"><h2>已確認的資料</h2><table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '申請人已正式提交生活與照護習慣卡' : '申請人尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>
-      <div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${esc(x.name)}（${esc(x.rel)}）<span class="mono">${esc(x.phone)}</span></p>`).join('') || '<p class="muted">申請人尚未填寫</p>'}<p class="small muted">緊急送醫同意：${c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div></div>
-    <div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i)); return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${needPill(R, i)}</td><td>${P(R.status(i, c))}</td><td>${R.cur(i) ? `<a class="btn sm" href="${docUrl(i)}">看文件</a>` : ''}${canSupp(R, i, c) ? ` <a class="btn sm" href="assessment.html?view=supp&case=${c.id}&item=${i.dbId}">護理補充評估</a>` : ''}</td></tr>`).join('') : ''; }).join('')}</tbody></table></div><p class="small muted">身分證件、契約與費用文件由行政處理，不在這裡顯示。</p></div>
+  ${/* 改版（2026/12 做法 C）：原本左右兩欄、右欄太窄（照護需求、文件表格被擠成一行幾個字）。
+     改成：上方兩欄放較短的資料（已確認的資料｜緊急聯絡人、照顧摘要卡），下方診斷、照護需求、文件、習慣卡都用整行寬度依序排列。內容與 id 不變 */''}
+  <div class="grid2" style="margin-bottom:14px">
+    <div class="card" id="sec-med"><h2>已確認的資料</h2><table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="stack"><div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${esc(x.name)}（${esc(x.rel)}）<span class="mono">${esc(x.phone)}</span></p>`).join('') || '<p class="muted">申請人尚未填寫</p>'}<p class="small muted">緊急送醫同意：${c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div>
     ${cardBox}</div>
-  </div><div style="margin-top:14px">${timelineCard(R, c)}</div>`;
+  </div>` },
+  { id: 'care', label: '診斷與照護需求', badge: needN || '', html: `<div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}</div>` },
+  { id: 'docs', label: '文件', html: `<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i)); return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${needPill(R, i)}</td><td>${P(R.status(i, c))}</td><td>${R.cur(i) ? `<a class="btn sm" href="${docUrl(i)}">看文件</a>` : ''}${canSupp(R, i, c) ? ` <a class="btn sm" href="assessment.html?view=supp&case=${c.id}&item=${i.dbId}">護理補充評估</a>` : ''}</td></tr>`).join('') : ''; }).join('')}</tbody></table></div><p class="small muted">身分證件、契約與費用文件由行政處理，不在這裡顯示。</p></div>` },
+  { id: 'habit', label: '生活資訊與習慣卡', badge: habitWait ? '待審' : '', html: `<div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '申請人已正式提交生活與照護習慣卡' : '申請人尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>` },
+  { id: 'history', label: '處理歷程', html: timelineCard(R, c) }])}`;
   bindResident(main, R, c);
+  bindTabs(main, 'resident');
 }
 
 function bindResident(main, R, c){
@@ -354,11 +362,15 @@ function dxFieldHtml(f, idx){
       <button type="button" class="btn sm" data-act="dxr-add" data-i="${idx}">手動新增一筆</button>
       ${!act.length ? (f.quick || []).map(q => `<button type="button" class="btn sm" data-act="f-quick" data-i="${idx}" data-q="${esc(q)}">${esc(q)}</button>`).join('') : ''}</div>
     <p class="small muted" style="margin:0">「拆成多筆建議」只是依頓號、逗號、分號或換行切開，<strong>不保證正確</strong>（例如一個診斷名稱裡本來就有頓號）。每一筆都是待確認，請對照原文修改、確認，或標示 OCR 錯誤／不採用。</p>`}
-    ${(f.rows || []).length ? `<div class="tbl-wrap"><table class="dxrows"><thead><tr><th>序號</th><th>原始診斷文字</th><th>核對後文字</th><th>狀態</th><th>確認者／時間</th><th></th></tr></thead><tbody>
-      ${f.rows.map((r, n) => `<tr class="dxr" data-state="${esc(r.state)}"><td class="mono">${r.n}</td><td class="small">${esc(r.raw || '（人工新增）')}<br><span class="muted">${esc(r.src || '')}</span></td>
-        <td>${r.state === '待確認' && can ? `<input type="text" id="dxt-${idx}-${n}" value="${esc(r.text)}" aria-label="第 ${r.n} 筆核對後文字">` : esc(r.text) || '—'}${r.state === '不採用' ? `<br><span class="small muted">理由：${esc(r.reason || '')}</span>` : ''}</td>
-        <td>${pill(r.state, TT[r.state])}</td><td class="small">${r.by ? esc(nameOf(r.by)) + '<br>' + esc(r.at || '') : '—'}</td>
-        <td>${!can ? '' : r.state === '待確認' ? `<button type="button" class="btn sm primary" data-act="dxr-ok" data-i="${idx}" data-r="${n}">確認</button> <button type="button" class="btn sm" data-act="dxr-reject" data-i="${idx}" data-r="${n}">OCR 錯誤／不採用</button>` : `<button type="button" class="btn sm" data-act="dxr-undo" data-i="${idx}" data-r="${n}">${r.state === '不採用' ? '恢復為待確認' : '改回待確認'}</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${(f.rows || []).length ? `<div class="dxrows">
+      ${/* 改版（2026/12 做法 C）：原本 6 欄的表格在分欄畫面會被擠到「核對後文字」只看得到兩個字。改成每筆一個區塊：
+         第一行 序號、狀態、確認者／時間；第二行 原始診斷文字與來源；第三行 核對後文字（輸入框佔滿整行）；最後是按鈕。內容與原本表格完全相同 */''}
+      ${f.rows.map((r, n) => `<div class="dxr" data-state="${esc(r.state)}">
+        <div class="dxr-head"><span class="mono">第 ${r.n} 筆</span>${pill(r.state, TT[r.state])}<span class="small muted">${r.by ? '確認者／時間：' + esc(nameOf(r.by)) + '，' + esc(r.at || '') : '確認者／時間：—'}</span></div>
+        <div class="small">原始診斷文字：${esc(r.raw || '（人工新增）')}<span class="muted">　${esc(r.src || '')}</span></div>
+        <div class="dxr-text">${r.state === '待確認' && can ? `<label class="f small">核對後文字<input type="text" id="dxt-${idx}-${n}" value="${esc(r.text)}" aria-label="第 ${r.n} 筆核對後文字"></label>` : `<span class="small muted">核對後文字：</span>${esc(r.text) || '—'}`}${r.state === '不採用' ? `<div class="small muted">理由：${esc(r.reason || '')}</div>` : ''}</div>
+        ${!can ? '' : `<div class="row">${r.state === '待確認' ? `<button type="button" class="btn sm primary" data-act="dxr-ok" data-i="${idx}" data-r="${n}">確認</button> <button type="button" class="btn sm" data-act="dxr-reject" data-i="${idx}" data-r="${n}">OCR 錯誤／不採用</button>` : `<button type="button" class="btn sm" data-act="dxr-undo" data-i="${idx}" data-r="${n}">${r.state === '不採用' ? '恢復為待確認' : '改回待確認'}</button>`}</div>`}
+      </div>`).join('')}</div>` : ''}
     <div class="err" id="fe-${idx}"></div></div>`;
 }
 let nameOf = id => id || '';
@@ -387,24 +399,46 @@ async function reviewPage(ctx){
     const aiBox = !canAi ? `<div class="card small muted">${v.file && v.file.path ? '這份文件的格式無法自動辨識' : '這個版本沒有可以辨識的檔案'}，請依原始文件人工輸入。</div>`
       : `<div class="card stack"><div class="row between"><strong>${AI ? '已有 AI 辨識內容' : '用 AI 辨識文件內容'}</strong><button type="button" class="btn sm ${AI ? '' : 'primary'}" id="ocrBtn">${AI || (last && last.status === '失敗') ? '重新辨識' : '自動辨識'}</button></div><p class="small muted">會把這份文件交給 Claude（Anthropic 的 AI 服務）辨識。辨識結果只是建議，每一欄都要對照原始文件確認；辨識失敗時請直接人工處理。</p>${last ? (last.status === '失敗' ? `<p class="err" role="alert">第 ${last.run} 次辨識失敗：${esc(last.error || '')}。${AI ? `目前畫面上的 AI 內容來自先前第 ${AI.run} 次的辨識，<strong>不是這次的結果</strong>。` : '本次沒有任何辨識結果。'}可以按「重新辨識」再試，或直接依原始文件人工輸入。</p>` : `<p class="small muted">第 ${last.run} 次辨識：${esc(last.status)}${last.result && last.result.summary ? '：' + esc(last.result.summary) : ''}　（第 ${v.v} 版共辨識 ${ocrRuns.length} 次）</p>`) : ''}<div class="err" id="ocrErr" role="alert"></div></div>`;
     const dateInfo = it.validDays ? `<div class="card small">檢查日期：<strong>${slash(v.dateConfirmed)}</strong>（行政 ${esc(R.accName(v.dateBy))} 已確認，在期限內）。日期由行政負責，您只需核對醫療內容。</div>` : '';
-    main.innerHTML = `${backLink(homeUrl(), '回到工作清單')}<h1>文件核對：${esc(c.patient.name)}｜${esc(it.name)}</h1>
+    const html = `${backLink(homeUrl(), '回到工作清單')}<h1>文件核對：${esc(c.patient.name)}｜${esc(it.name)}</h1>
     ${purpose(anyAuto ? '左邊是原始文件，右邊是 AI 辨識的內容（尚未確認）。逐項對照，正確就按「確認」，不對就直接修改後再確認。<strong>紅色邊框</strong>的欄位一定要逐項確認。' : '左邊是原始文件。請依文件內容在右邊填寫各欄位並逐項確認。<strong>紅色邊框</strong>的欄位一定要確認。')}
-    <div class="split"><div class="doc" aria-label="原始文件">${v.file && v.file.path ? `<p class="small muted" data-file="${esc(it.dbId)}" data-v="${v.v}">載入檔案中…</p>` : '<p>沒有檔案</p>'}<p class="small muted" style="font-family:var(--font);margin-top:10px">檔名：${esc((v.file || {}).name || '')}　上傳：${esc(v.at || '')}</p></div>
+    <div class="split rv"><div class="doc" aria-label="原始文件" data-key="${esc(it.dbId)}:${v.v}">${v.file && v.file.path ? `<p class="small muted" data-file="${esc(it.dbId)}" data-v="${v.v}">載入檔案中…</p>` : '<p>沒有檔案</p>'}<p class="small muted" style="font-family:var(--font);margin-top:10px">檔名：${esc((v.file || {}).name || '')}　上傳：${esc(v.at || '')}</p></div>
     <div class="stack">${dateInfo}${aiBox}${S.newerAi ? `<div class="notice info">已帶入第 ${S.newerAi} 次辨識結果（在您上次儲存草稿之後完成）。已確認或您修改過的欄位沒有被覆蓋。請逐項確認後儲存草稿。</div>` : ''}
       <div class="card"><div class="row between"><strong>${mustLeft ? `還有 ${mustLeft} 項必須確認` : left ? `必確認項目已完成，還有 ${left} 項` : '全部欄位都已確認'}</strong><span class="small muted">${pct}%</span></div><div class="progress" aria-hidden="true"><span style="width:${pct}%"></span></div></div>
-      ${F.map((f, idx) => f.type === 'dxlist' && fActive(F, f) ? dxFieldHtml(f, idx) : !fActive(F, f) ? `<div class="field"><div class="row between"><strong>${esc(f.label)}</strong>${pill('不適用', 'mute')}</div><p class="small muted" style="margin:0">依「${esc((F.find(x => x.k === f.when.k) || {}).label || '')}」${(F.find(x => x.k === f.when.k) || {}).val ? '為「' + esc((F.find(x => x.k === f.when.k) || {}).val) + '」' : '尚未選擇'}，這一欄不需要填寫。</p></div>` : `<div class="field ${f.risk ? 'risk' : ''} ${f.ok ? 'done' : ''}" data-field="${esc(f.k)}">
-        <div class="row between"><strong>${esc(f.label)}</strong><span class="row">${f.risk ? pill('必須逐項確認', 'bad') : ''}${f.auto ? pill(f.run ? `AI 辨識（第 ${f.run} 次）` : 'AI 辨識', 'info') : f.val ? pill('人工輸入', 'mute') : AI ? pill('AI 未辨識，請人工輸入', 'warn') : ''}${f.auto && f.val !== f.orig ? pill('人工修改', 'warn') : ''}</span></div>
+      ${/* 改版（2026/12 做法 C）：欄位從一張張卡片改成相連的列——左邊欄位名稱與標籤（必須逐項確認、AI 辨識第幾次、人工輸入／修改），
+         右邊內容、確認與快速選項、提醒與錯誤訊息。內容、按鈕、id 與 data-act 都和原本相同 */''}
+      <div class="rv-fields">${F.map((f, idx) => f.type === 'dxlist' && fActive(F, f) ? '' : !fActive(F, f) ? `<div class="field rvf ${String(f.label).length > 9 ? 'rvf-long' : ''}"><div class="rvf-label"><strong>${esc(f.label)}</strong><span class="rvf-tags">${pill('不適用', 'mute')}</span></div><div class="rvf-body"><p class="small muted" style="margin:0">依「${esc((F.find(x => x.k === f.when.k) || {}).label || '')}」${(F.find(x => x.k === f.when.k) || {}).val ? '為「' + esc((F.find(x => x.k === f.when.k) || {}).val) + '」' : '尚未選擇'}，這一欄不需要填寫。</p></div></div>` : `<div class="field rvf ${f.risk ? 'risk' : ''} ${f.ok ? 'done' : ''} ${String(f.label).length > 9 ? 'rvf-long' : ''}" data-field="${esc(f.k)}">
+        <div class="rvf-label"><strong>${esc(f.label)}</strong><span class="rvf-tags">${f.risk ? pill('必須逐項確認', 'bad') : ''}${f.auto ? pill(f.run ? `AI 辨識（第 ${f.run} 次）` : 'AI 辨識', 'info') : f.val ? pill('人工輸入', 'mute') : AI ? pill('AI 未辨識，請人工輸入', 'warn') : ''}${f.auto && f.val !== f.orig ? pill('人工修改', 'warn') : ''}</span></div>
+        <div class="rvf-body">
         ${f.ok ? `<div style="font-weight:700;white-space:pre-line">${esc(f.type === 'date' ? slash(f.val) : f.val)}</div>`
           : f.type === 'textarea' || f.type === 'labs' ? `<textarea id="fv-${idx}" data-orig="${esc(f.val)}" aria-label="${esc(f.label)}" ${f.ph ? `placeholder="${esc(f.ph)}" rows="4"` : ''}>${esc(f.val)}</textarea>`
           : `<input type="${f.type === 'date' ? 'date' : 'text'}" id="fv-${idx}" value="${esc(f.val)}" data-orig="${esc(f.val)}" aria-label="${esc(f.label)}">`}
         <div class="row">${f.ok ? `<span class="small" style="color:var(--ok)">✓ 已確認（${esc(R.accName(f.okBy))}，${esc(f.okAt || '')}）</span><button type="button" class="btn sm" data-act="f-undo" data-i="${idx}">修改</button>`
           : `<button type="button" class="btn sm primary" data-act="f-ok" data-i="${idx}">確認</button>${(f.quick || []).map(q => `<button type="button" class="btn sm" data-act="f-quick" data-i="${idx}" data-q="${esc(q)}">${esc(q)}</button>`).join('')}`}</div>
         ${f.aiNew ? `<p class="small" style="color:var(--warn);margin:0">第 ${AI ? AI.run : ''} 次辨識結果不同：「${esc(f.aiNew)}」。${f.ok ? '此欄已由您確認，系統沒有覆蓋；如需採用請按「修改」後自行更正。' : '此欄是您輸入的內容，系統沒有覆蓋。'}</p>` : ''}
-        <div class="err" id="fe-${idx}"></div></div>`).join('')}
-      <div class="card row between"><span class="small" id="draftState"></span><button type="button" class="btn sm" data-act="draft-save">儲存草稿</button></div>
-      <button type="button" class="btn primary big" data-act="review-done" ${left ? 'disabled' : ''}>完成核對</button>
+        <div class="err" id="fe-${idx}"></div></div></div>`).join('')}</div>
+      ${/* 主要診斷：依同事確認的樣稿（PROGRESS 待確認事項 22），放在其他欄位下面自成一塊（內容不變，欄位編號 idx 不變） */''}
+      ${F.map((f, idx) => f.type === 'dxlist' && fActive(F, f) ? `<div class="rv-fields">${dxFieldHtml(f, idx)}</div>` : '').join('')}
+      ${/* 操作區：草稿狀態、儲存草稿、退回、完成核對排成一列（樣稿做法；文字與按鈕和原本相同，空間不夠時自動換行） */''}
+      <div class="card rv-actions"><span class="small" id="draftState"></span><button type="button" class="btn sm" data-act="draft-save">儲存草稿</button>
       <button type="button" class="btn danger" data-act="review-return">文件有問題，退回請申請人補件</button>
+      <button type="button" class="btn primary big" data-act="review-done" ${left ? 'disabled' : ''}>完成核對</button></div>
     </div></div>`;
+    /* 重畫時保留左邊的原始文件（2026/12/02 修正）：每按一次「確認」等按鈕畫面就重畫，原本整頁換掉會讓 PDF 重新載入、捲動位置跳回第 1 頁
+     * （多頁 PDF 核對第 2 頁時很不方便），也會每次重新產生檔案的臨時網址。
+     * 同一份文件同一版、且檔案已經載入完成時，只換掉上方標題說明與右邊的核對欄位；文件元素完全不移動（iframe 只要被移出頁面再放回就會重新載入）。
+     * 按鈕事件綁在 main 上（事件委派），換掉右邊不影響按鈕。 */
+    const keep = main.querySelector('.split.rv > .doc');
+    if (keep && keep.dataset.key === `${it.dbId}:${v.v}` && !keep.querySelector('[data-file]')){
+      const tpl = document.createElement('template'); tpl.innerHTML = html;
+      const oldSplit = keep.parentElement, newSplit = tpl.content.querySelector('.split.rv');
+      while (main.firstChild && main.firstChild !== oldSplit) main.removeChild(main.firstChild);
+      while (oldSplit.nextSibling) main.removeChild(oldSplit.nextSibling);
+      while (tpl.content.firstChild && tpl.content.firstChild !== newSplit) main.insertBefore(tpl.content.firstChild, oldSplit);
+      oldSplit.querySelector(':scope > .stack').replaceWith(newSplit.querySelector(':scope > .stack'));
+      showDraftState(main);
+      return;
+    }
+    main.innerHTML = html;
     showDraftState(main);
     hydrate(main, it);
   };
