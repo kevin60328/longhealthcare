@@ -416,7 +416,7 @@ test('展示腳本截圖', async ({ page }) => {
   await soft(async () => { await expect(page.getByRole('button', { name: /使用已上傳的體檢報告/ })).toBeVisible();
     await shot(page, '胸部 X 光報告：沿用體檢報告', '體檢報告已含 X 光時，按「使用已上傳的體檢報告」沿用同一份檔案，仍分別核對。');
     await page.getByRole('button', { name: /使用已上傳的體檢報告/ }).click(); await page.waitForTimeout(1500); });
-  if (!(await service().from('document_versions').select('id').eq('document_id', AD.xray)).data.length)
+  if (!(await service().from('document_versions').select('v').eq('document_id', AD.xray)).data.length)
     await must(zhang.db.rpc('reuse_file', { p_doc: AD.xray, p_from: AD.exam }), 'X 光沿用');
   await upload(zhang, A.case_id, AD.stool, 'stool', '09_糞便檢查_張秀英.png', '2026-11-20');
   for (const [k, img] of [['signerId', '10_簽約者身分證_張家豪.png'], ['relProof', '11_戶口名簿_張秀英.png'], ['emergency', '12_緊急事故處理同意書_張秀英.png']]) await upload(zhang, A.case_id, AD[k], k, img);

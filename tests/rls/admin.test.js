@@ -157,3 +157,16 @@ describe('資料庫清理（000035）', () => {
     expect((await service().from('document_returns').insert({ document_id: D, reason: '測試' }).select()).error?.message).toMatch(/version_v/);
   });
 });
+
+/* 000040（2026/12/04 使用者決定；docs/DATABASE.md 第 13 節）：文件版本、同意書用本身就唯一的欄位當主鍵，沒有被使用的 id 已刪除 */
+describe('自然鍵（000040）', () => {
+  it('document_versions、consents 沒有 id 欄位；主鍵分別是 (document_id, v)、(case_id, ver)', async () => {
+    for (const t of ['document_versions', 'consents']) expect((await service().from(t).select('id').limit(1)).error?.message, t + '.id').toMatch(/does not exist/);
+    const C = (await service().from('cases').select('id').eq('no', 'T-A').single()).data.id;
+    const D = (await service().from('documents').select('id').eq('case_id', C).eq('key', 'summary').single()).data.id;
+    /* 同一份文件的同一版、同一案件的同一版同意書不能有兩筆（主鍵擋下） */
+    expect((await service().from('document_versions').insert({ document_id: D, v: 1, uploaded_by: (await service().from('profiles').select('id').eq('email', 'family3@example.com').single()).data.id, phase: 'received' }).select()).error?.message).toMatch(/document_versions_pkey/);
+    const k = (await service().from('consents').select('case_id, ver, signer_type, signer_name, signed_by, state').eq('case_id', C).order('ver').limit(1).single()).data;
+    expect((await service().from('consents').insert(k).select()).error?.message).toMatch(/consents_pkey/);
+  });
+});

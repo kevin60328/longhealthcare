@@ -211,3 +211,38 @@
 | **外鍵欄位沒有索引** | **補索引前 70 個**（單一欄位 63、多欄位 7） → 000039 補上，**補後 0 個** |
 
 **000039 內容**：只新增 69 個索引（`habit_reviews.case_id` 由 `(case_id, rev)` 的多欄位索引涵蓋），不改資料、欄位、權限與函式。用途：依外鍵查詢、刪除或修改被參照的資料時不必整張表逐筆檢查；目前資料少感覺不出來，正式上線後案件多時有差。撤回方式：drop 這些索引。
+
+## 13. 資料表設計原則（2026/12/04 使用者與同事討論後決定）
+
+起因：同事指出 AI 會為了方便替每張表多加 id，即使本來就有唯一識別（例如 `document_versions` 的「文件＋第幾版」、`consents` 的「案件＋第幾版」，id 完全沒被其他表參照）。決定採「核心與稽核嚴格、靜態設定極簡」：
+
+| 對象 | 原則 |
+|---|---|
+| 多對多中介表 | 不另加 id，用複合主鍵（目前 `care_card_caregivers`、`document_views`、`assessment_items` 已符合） |
+| 本身就唯一、不會變、不是個資、不會出現在網址的欄位組合 | 直接當主鍵與外鍵，不另加 id |
+| 歷程與稽核資料（分配歷程、修改歷程、退回、提醒、寄信嘗試、操作紀錄等） | **維持獨立資料表＋外鍵**，不改成 JSONB（稽核不可竄改、「誰做的」要有外鍵保證） |
+| 帳號 `profiles` | UUID 主鍵（= Supabase Auth 的 id） |
+| 住民身分證字號、案件編號 | 一般欄位＋UNIQUE；主鍵用 UUID（保護個資、網址不可猜、可更正） |
+| 沒有稽核需求的靜態設定、下拉選單、固定狀態碼 | TEXT（加 CHECK）／ENUM 或前端常數，**不建代碼表與 id**（目前 32 個狀態欄位已是 TEXT＋CHECK，沒有代碼表） |
+| 1 對 1、不會單獨查詢的從屬資料 | 可併入主表或用 JSONB（不可用於歷程與稽核資料） |
+
+依此原則待整理的項目（分批進行，每批跑完整測試）：
+1. ✅ **已完成（migration 000040，2026/12/04）**：`document_versions` 主鍵改為 (document_id, v)、`consents` 主鍵改為 (case_id, ver)，刪除未使用的 id（資料 40 筆版本、5 筆同意書都保留；指向文件版本的 7 個外鍵原樣加回）。**用到這兩個 id 的函式共 17 個**（最初只找到 4 個，逐行掃描「整列變數.id」後才找齊）：`complete_review`、`staff_receipt`、`mark_id_pending`、`confirm_doc_date`、`doc_status`、`dx_resync`、`dx_synced`、`request_documents`、`return_document`、`reuse_file`、`save_assessment`、`save_review_draft`、`set_nurse_need`、`staff_doc_case`、`consent_state`、`withdraw_consent`、`verify_proxy`；多數是用「v.id is null」判斷有沒有這份版本，改成「v.v is null」。tests/rls/admin.test.js 新增「自然鍵（000040）」檢查。
+2. `partner_hospitals` 併入 `org_settings`（HANDOFF 8.1 原本就是機構設定的清單）。
+3. 其他候選（待使用者決定）：`care_cards` 改 (case_id, v)（連帶 `care_card_caregivers`）、`resident_conflicts` 改 (family_id, apply_token)、`case_deposits`／`case_visits` 併入 `cases`、`contacts` 改 JSONB。
+
+## 14. 分級設計原則（2026/12/04 使用者提出，取代第 13 節的寫法；實作項目待決定）
+
+| 級別 | 對象 | 規則 |
+|---|---|---|
+| 第一級：嚴格合規與核心主體 | 人員身分、個案主檔、權限歸屬、不可竄改的稽核歷程（分配紀錄、異動紀錄） | 獨立建表、UUID 主鍵、完整外鍵（長照稽核與 Supabase RLS） |
+| 第二級：業務快照與多題表單 | 單次事件內的大量明細、評估量表勾選題項、歷史當下的快照；不需要跨表獨立查詢 | 合併進主表的 JSONB 欄位，不拆子表、不加無意義的 id |
+| 第三級：靜態選項與狀態碼 | 變動極低、無稽核追蹤需求的下拉選單（性別、案件狀態、教育程度、聯絡人關係） | 欄位直接用具語意的英文代碼或 ENUM，嚴禁代碼表與 id |
+
+**目前 41 個資料表對照**（2026/12/04 檢查）：
+
+| 級別 | 已符合 | 依原則可調整 | 與現況衝突、待決定 |
+|---|---|---|---|
+| 第一級 | `profiles`、`cases`、`residents`、`documents` 為 UUID＋外鍵；歷程表皆為獨立表＋外鍵 | — | 歷程表（`audit_logs`、`case_assignments` 等 11 個）主鍵是流水號 bigint，不是 UUID；`consents` 屬「權限歸屬」，但 000040 剛改為 (case_id, ver) |
+| 第二級 | 摘要卡內容、習慣卡提交、核對草稿、OCR 結果、核對紀錄已是 JSONB | `habit_card_sections` → 併入 `habit_cards` 的 JSONB；`document_parts`／`doc_catalog_parts` → 併入 `documents`／`doc_catalog` 的 JSONB；`case_deposits`、`case_visits` → 併入 `cases` | `medical_facts`（已確認醫療資料）會被跨表查詢（摘要卡、照護需求判斷），依原則保留獨立表 |
+| 第三級 | 沒有任何代碼表；32 個狀態欄位直接存值＋CHECK | `partner_hospitals` → 併入 `org_settings` 的清單 | 狀態值目前是**中文**（例如「待確認」「已開放」），不是英文代碼 |
