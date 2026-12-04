@@ -19,6 +19,8 @@ const setScene = s => { scene = s; };
 async function shot(page, title, caption, { sel, full = true } = {}){
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.waitForTimeout(400);
+  /* 品質檢查（2026/12/04）：設定 QA_OUT 時，每個畫面另外量四種螢幕／字級的文字擠壓與版面（工具在本機 tests/e2e/zz-qa-lib.js，不在 repo；沒設定時不做事） */
+  if (process.env.QA_OUT) { const { qa } = await import('../e2e/zz-qa-lib.js'); await qa(page, `展示 ${String(seq + 1).padStart(2, '0')} ${title}`); }
   /* 整頁截圖前捲回頂端並移開焦點，避免固定的頁首出現在圖片中段 */
   if (!sel && full) await page.evaluate(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); window.scrollTo(0, 0); });
   const file = `${String(++seq).padStart(2, '0')}.png`;
