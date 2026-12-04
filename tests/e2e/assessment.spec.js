@@ -14,7 +14,11 @@ test('護理：負責住民列出承辦案件與待核對文件；住民資料�
   await expect(row).toBeVisible();
   await row.getByRole('link', { name: '查看' }).click();
   await expect(page).toHaveURL(/assessment\.html\?case=/);
-  for (const id of ['#sec-info', '#sec-med', '#sec-dx', '#sec-docs', '#sec-habit']) await expect(page.locator(id)).toBeVisible();
+  /* 住民資料分成分頁（2026/12/04）：逐一切到各分頁，確認各區塊都在 */
+  for (const [tab, ids] of [['總覽', ['#sec-info', '#sec-med']], ['診斷與照護需求', ['#sec-dx']], ['文件', ['#sec-docs']], ['生活資訊與習慣卡', ['#sec-habit']]]){
+    await page.getByRole('tab', { name: tab }).click();
+    for (const id of ids) await expect(page.locator(id)).toBeVisible();
+  }
   await expect(page.locator('#sec-docs')).not.toContainText('住民身分證明文件');   // 身分類文件由行政處理，護理端不顯示
   expect(await currentTab(page)).toBe('residents');
 });

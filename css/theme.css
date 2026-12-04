@@ -94,7 +94,7 @@ details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
 .portal-btn,.fam-sec-btn{border-radius:4px}
 
 /* ===== 機構人員：左側固定選單（申請人維持上方分頁） ===== */
-@media (min-width:821px){
+@media (min-width:1200px){
   body.side-nav{padding-left:210px}
   body.side-nav .top{background:var(--card)}
   body.side-nav .top-in,body.side-nav main,body.side-nav .updbar,body.side-nav .site-foot{max-width:1240px}
@@ -171,7 +171,7 @@ details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
 .secnav a:hover{color:var(--accent);border-bottom-color:var(--accent)}
 #needCard th[scope="row"]{width:30%}
 #needCard td:last-child{width:7em;text-align:right}
-#sec-habit table th[scope="row"],#sec-med table th[scope="row"],#sec-info table th[scope="row"]{width:9em}
+#sec-habit table th[scope="row"]{width:11.5em} #sec-med table th[scope="row"],#sec-info table th[scope="row"]{width:9em}
 /* 兩欄表單（例如審核照顧摘要卡）：系統自動加的「* 為必填欄位」提示佔整行，不要佔掉左上那一格把區塊往後推 */
 .grid2>.req-note{grid-column:1/-1;margin:0}
 /* 審核照顧摘要卡：左右兩欄各自依內容高度排列（右欄不要被拉長到和左欄一樣高，區塊之間才不會出現大片空白） */
@@ -189,7 +189,7 @@ details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
 .flist-body{padding:0 16px 8px}
 /* 案件詳情「文件與要求」：文件名稱欄放寬，名稱不要被拆成兩三行；版本欄固定窄寬 */
 #docTable table th:first-child,#docTable table td:first-child{width:24%}
-#docTable table th:nth-child(4),#docTable table td:nth-child(4){width:7.5em}
+#docTable table th:nth-child(4),#docTable table td:nth-child(4){width:9.5em}
 #docTable table td:last-child{width:5.5em;text-align:right}
 
 /* ===== 申請人案件頁（做法 C，依樣稿） ===== */
@@ -223,3 +223,46 @@ details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
 .rvf.rvf-long{grid-template-columns:1fr}
 .rvf.rvf-long .rvf-label{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
 .rvf.rvf-long .rvf-tags{display:flex;flex-wrap:wrap;gap:2px 10px}
+
+/* ===== 寬度跟著螢幕調整（2026/12/04 客戶要求：版面左右盡量不要留白） =====
+ * 原本內容最寬 1180／1240px，寬螢幕（1920）左右各空 250～390px。改成填滿螢幕、只留固定邊距；
+ * 寬螢幕上多出的寬度由各頁改成多欄排列使用（同時縮短頁面長度）。手機版不變。 */
+.top-in,.subnav,.updbar,main,.site-foot{max-width:none}
+.top-in,.subnav,.updbar,main,.site-foot{padding-left:28px;padding-right:28px}
+@media (min-width:1200px){ body.side-nav .top-in,body.side-nav main,body.side-nav .updbar,body.side-nav .site-foot{max-width:none} }
+@media (max-width:640px){ .top-in,.subnav,.updbar,main,.site-foot{padding-left:14px;padding-right:14px} }
+/* 申請人的表單頁（申請表、同意書、上傳、習慣卡）：欄位拉到整個螢幕寬反而難填，放寬到 1200px；清單類頁面（案件頁、首頁）填滿 */
+.narrow{max-width:1200px}
+.narrow.fam-case,#personalHome,.narrow.fam-wide{max-width:none}
+/* 分頁標籤（js/ui.js tabsHtml）：底線式分頁列 */
+.tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line);margin:8px 0 14px}
+.tabs [role=tab]{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:9px 16px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs [role=tab]:hover{color:var(--accent)}
+.tabs [role=tab][aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs [role=tab]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tab-badge{display:inline-block;min-width:1.4em;padding:0 6px;border-radius:9px;background:var(--bad);color:#fff;font-size:.75rem;text-align:center}
+/* 機構設定表單：寬螢幕兩欄（四個區塊），錯誤訊息與儲存按鈕佔整行 */
+@media (min-width:1100px){ #settingsForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start} #settingsForm>.err,#settingsForm>.row{grid-column:1/-1} }
+/* 申請人案件頁：寬螢幕兩欄（左：要做的事、補件；右：文件進度、歷程、帳號），窄螢幕上下排列 */
+.fam-cols{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
+@media (min-width:1200px){ .fam-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
+/* 照服員的照顧摘要卡：寬螢幕區塊 A、B 左右並排 */
+.care-cols{display:grid;grid-template-columns:1fr;gap:0 18px;align-items:start}
+@media (min-width:1200px){ .care-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
+/* 護理審核照顧摘要卡：寬螢幕三欄（區塊 A｜區塊 B｜資料差異、用藥提示、開放對象） */
+@media (min-width:1280px){ #cardForm{grid-template-columns:repeat(3,minmax(0,1fr))} #cardForm>div.stack:first-of-type{display:contents} }
+
+/* ===== 防止文字被擠壓（2026/12/04 量測：zz-measure 找到的擠壓） =====
+ * 左側選單只在 1200px 以上的螢幕顯示（見上方 @media (min-width:1200px)）；較窄的螢幕改回上方分頁，把 210px 還給內容。
+ * 表格裡的短資料（表頭、列標題、姓名、編號、電話、日期）不折行；需要時表格外框左右捲動，不擠壓文字。 */
+thead th{white-space:nowrap}
+table th[scope="row"]{white-space:nowrap}
+.mono{white-space:nowrap}
+#resRows td:first-child,#assignWait td:nth-child(-n+2),#assignDone td:nth-child(-n+2),#caseRows td:nth-child(-n+2){white-space:nowrap}
+#docListRef td:nth-child(n+3),#docListRef th:nth-child(n+3){white-space:nowrap}
+#accRows td:nth-child(1),#accRows td:nth-child(5){white-space:nowrap}
+/* 申請人案件頁：寬螢幕時「目前要做的事」與文件進度的文件，兩份並排一列（標題、說明、階段小標佔整行）；窄螢幕一份一行 */
+@media (min-width:1200px){
+  #todoHero,#grpTodo,#grpPend,#grpWait{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  #todoHero>:not(.todo),#grpTodo>:not(.todo),#grpPend>:not(.todo),#grpWait>:not(.todo){grid-column:1/-1}
+}

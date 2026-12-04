@@ -18,7 +18,7 @@ import { supabase } from '../api/supabase.js';
 import { loadModel, invalidateModel, toStamp } from './services/model.js';
 import { openFile, OCR_TYPES, fileViewHtml } from './services/files.js';
 import { syncReqMails } from './mail-ui.js';
-import { esc, pill, toast, modal, purpose, errText, setFlash } from '../ui.js';
+import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { timelineCard } from './family-ui.js';
 import { TONE, PHASE_TONE, ASSIGN_TONE, NEED_TONE, CATS, HABIT_LABEL, RESULTS, PASS, slash, uiT, isDate } from './rules/core.js';
 import { fieldDefs } from './rules/fields.js';
@@ -132,12 +132,15 @@ function residentPage({ main, R, c }){
   const reqs = R.caseItems(c.id).filter(i => R.nurseCanSee(i) && R.openFormalReq(i, c));
   const a = c.assessment, hl = R.habitLines(c), hs = R.habitStatus(c), rows = CARD_B.filter(([k]) => hl[k]);
   const docUrl = i => `documents.html?view=doc&case=${c.id}&item=${i.dbId}`;
+  const needN = R.canProcess(c) ? R.caseItems(c.id).filter(i => R.nurseCond(i) && (R.condPending(i) || R.needAskOpen(i))).length : 0;
+  const habitWait = ['待審核', '有疑義／待確認', '資料已變更，需重新確認'].includes(R.habitState(c));
   /* 照顧摘要卡的修訂、停用在 care-summary.html（階段 8）；這裡只顯示狀態並連過去 */
   const cardBox = card && card.status !== '草稿' ? `<div class="card stack" id="cardBox"><h2>照顧摘要卡</h2><p>目前：第 ${card.v} 版　${pill(card.status, card.status === '已開放' ? 'ok' : 'mute')}${R.cardChanged(c).length ? ' ' + pill('待重新審核', 'warn') : ''}　審核：${esc(R.accName(card.by))}，${esc(card.at || '')}</p><p><a class="btn" href="care-summary.html?case=${c.id}">管理照顧摘要卡</a></p></div>` : '';
   main.innerHTML = `${backLink(FROM === 'home' ? homeUrl() : 'assessment.html', FROM === 'home' ? '回到工作清單' : '回到負責住民')}<h1>${esc(c.patient.name)}</h1>
   <p class="lead">預計入住 ${slash(c.plannedAdmit)}　${pill(p, PHASE_TONE[p])}</p>
-  <nav class="row small secnav" aria-label="個案總覽"><a href="#sec-info">基本資訊</a><a href="#sec-med">已確認醫療資訊</a><a href="#sec-dx">診斷</a><a href="#needCard">照護需求</a><a href="#sec-docs">文件與補件</a><a href="#sec-habit">生活習慣卡</a><a href="#timeline">處理歷程</a></nav>
-  <div class="grid2" style="margin-bottom:14px">
+  ${/* 改版（2026/12/04 客戶要求：頁面不要太長）：原本全部攤開約 5 個螢幕高，改成五個分頁（原本的頁內目錄改成分頁），內容與 id 不變。
+     分頁上的數字：照護需求尚待判斷幾項、習慣卡是否待初審（提醒用）。從工作清單的待辦點進來會直接開在對應分頁（dashboard.js taskLi） */''}
+  ${tabsHtml('resident', [{ id: 'overview', label: '總覽', html: `<div class="grid2" style="margin-bottom:14px">
     <div class="card" id="sec-info"><h2>案件資訊</h2><table><tbody>
       <tr><th scope="row">案件編號</th><td class="mono">${esc(c.no)}</td></tr><tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}（${slash(c.patient.birth)}）</td></tr>
       <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(c.relation)}）</td></tr><tr><th scope="row">流程</th><td>${esc(c.flowMode)}</td></tr>
@@ -155,11 +158,13 @@ function residentPage({ main, R, c }){
     <div class="card" id="sec-med"><h2>已確認的資料</h2><table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table></div>
     <div class="stack"><div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${esc(x.name)}（${esc(x.rel)}）<span class="mono">${esc(x.phone)}</span></p>`).join('') || '<p class="muted">申請人尚未填寫</p>'}<p class="small muted">緊急送醫同意：${c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div>
     ${cardBox}</div>
-  </div>
-  <div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i)); return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${needPill(R, i)}</td><td>${P(R.status(i, c))}</td><td>${R.cur(i) ? `<a class="btn sm" href="${docUrl(i)}">看文件</a>` : ''}${canSupp(R, i, c) ? ` <a class="btn sm" href="assessment.html?view=supp&case=${c.id}&item=${i.dbId}">護理補充評估</a>` : ''}</td></tr>`).join('') : ''; }).join('')}</tbody></table></div><p class="small muted">身分證件、契約與費用文件由行政處理，不在這裡顯示。</p></div>
-    <div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '申請人已正式提交生活與照護習慣卡' : '申請人尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>
-  </div><div style="margin-top:14px">${timelineCard(R, c)}</div>`;
+  </div>` },
+  { id: 'care', label: '診斷與照護需求', badge: needN || '', html: `<div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}</div>` },
+  { id: 'docs', label: '文件', html: `<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i)); return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${needPill(R, i)}</td><td>${P(R.status(i, c))}</td><td>${R.cur(i) ? `<a class="btn sm" href="${docUrl(i)}">看文件</a>` : ''}${canSupp(R, i, c) ? ` <a class="btn sm" href="assessment.html?view=supp&case=${c.id}&item=${i.dbId}">護理補充評估</a>` : ''}</td></tr>`).join('') : ''; }).join('')}</tbody></table></div><p class="small muted">身分證件、契約與費用文件由行政處理，不在這裡顯示。</p></div>` },
+  { id: 'habit', label: '生活資訊與習慣卡', badge: habitWait ? '待審' : '', html: `<div class="card" id="sec-habit"><h2>家屬提供之生活資訊</h2><p class="small muted">${hs.filled ? `已填 ${hs.filled}／${hs.total} 區，最後修改 ${esc(hs.at || '')}` : R.hasHabit(c) ? '申請人已正式提交生活與照護習慣卡' : '申請人尚未填寫生活與照護習慣卡'}。未經護理確認，不能取代病歷或評估。</p>${habitReviewBox(R, c)}${rows.length ? `<table><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${esc(hl[k])}</td></tr>`).join('')}${R.habitOf(c).famAllergy ? `<tr><th scope="row">家屬所知過敏</th><td>${esc(R.habitOf(c).famAllergy)}${R.cardDiffs(c).length ? ' ' + pill('與已確認資料不同', 'bad') : ''}</td></tr>` : ''}</tbody></table>` : ''}</div>` },
+  { id: 'history', label: '處理歷程', html: timelineCard(R, c) }])}`;
   bindResident(main, R, c);
+  bindTabs(main, 'resident');
 }
 
 function bindResident(main, R, c){

@@ -131,7 +131,10 @@ function workHome(ctx){
 }
 
 const fullLink = (c, M) => M.role === 'staff' ? `<a class="btn sm" href="cases.html?case=${c.id}&from=home">完整個案資料</a>` : c.nurseId === M.id ? `<a class="btn sm" href="assessment.html?case=${c.id}&from=home">完整住民資料</a>` : '<span class="small muted">已移交，只保留處理摘要</span>';
-const taskLi = (x, D) => `<li class="task">${P(x.tag, x.tone)}${x.opt ? ' ' + pill('選填', 'mute') : ''}<div><div class="what">${esc(x.what)}</div><div class="small muted">${esc(x.why)}</div></div><a class="btn primary" href="${goUrl(x.go, D)}">${esc(x.btn || '處理')}</a></li>`;
+/* 住民資料分成分頁後（2026/12/04），照護需求、診斷、習慣卡的待辦直接開在對應分頁 */
+const RESIDENT_TAB = { '需求': 'care', '診斷': 'care', '習慣卡': 'habit' };
+const taskHref = (x, D) => goUrl(x.go, D) + (x.go && x.go[0] === 'resident' && RESIDENT_TAB[x.tag] ? '#tab=' + RESIDENT_TAB[x.tag] : '');
+const taskLi = (x, D) => `<li class="task">${P(x.tag, x.tone)}${x.opt ? ' ' + pill('選填', 'mute') : ''}<div><div class="what">${esc(x.what)}</div><div class="small muted">${esc(x.why)}</div></div><a class="btn primary" href="${taskHref(x, D)}">${esc(x.btn || '處理')}</a></li>`;
 
 /* 個案資料夾（原型 caseFolders）：依案件編號分組、預設收合、記住展開狀態 */
 function caseFolders({ D, R, M }, t, tabs){

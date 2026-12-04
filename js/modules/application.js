@@ -265,6 +265,7 @@ async function caseHome({ main, R, D, M, c, org, me }){
     ${c.linkStatus === '已確認' ? `<p class="row fam-meta" id="consentLine"><span>資料授權：${pill(({ '未簽署': '未授權', '有效': '已授權', '已撤回': '已撤回' })[cs] || cs, ({ '未簽署': 'warn', '有效': 'ok', '已撤回': 'mute' })[cs] || 'warn')}</span><span>入住契約：${pill(R.contractSigned(c) ? '已簽約' : '尚未簽約', R.contractSigned(c) ? 'ok' : 'mute')}</span></p>` : ''}
     ${c.closed || p === '待機構確認' ? '' : `<h2 class="fam-steps-h">我的申請進度</h2>${stepsBar(R, c)}`}
     </div>
+    ${/* 寬螢幕（2026/12/04 客戶要求：左右不要留白、頁面不要太長）：順序與手機相同；文件清單在寬螢幕兩份並排一列（css/theme.css #docGroups、#todoHero） */''}
     <div class="stack">${notices}${hero}${reqCard}${docList}${visitLine(c, org)}${timelineCard(R, c)}${withdraw}${accountCard(M)}</div>${helpLine(org)}</div>`;
   bindAccountCard(main, M);
   bindMailLine(main, c, () => location.reload());

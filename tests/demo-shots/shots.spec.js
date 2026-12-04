@@ -47,7 +47,7 @@ const missed = [];
 async function soft(fn){ try { await fn(); } catch (e){ missed.push(scene + '：' + String(e.message).split('\n')[0]); console.warn('截圖略過：' + missed[missed.length - 1]); } }
 /* 護理在住民資料頁完成習慣卡初審（已是最新審核完成時不做事）。之後核對的文件改到已確認的過敏、管路、吞嚥時，初審會失效，要重新審核（000030） */
 async function habitUI(page, caseId){
-  await page.goto(`/assessment.html?case=${caseId}`);
+  await page.goto(`/assessment.html?case=${caseId}#tab=habit`);
   const btn = page.getByRole('button', { name: '確認習慣卡審核完成' });
   await expect(page.locator('#habitReview')).toBeVisible();
   if (!(await btn.count())) return;
@@ -112,8 +112,9 @@ test('展示腳本截圖', async ({ page }) => {
   await page.goto('/settings.html?view=org');
   await expect(page.getByRole('heading', { name: '機構設定' })).toBeVisible();
   await shot(page, '機構設定', '機構資料、期限與保存、合作醫院、入住流程順序（先審後簽為建議，先簽後審收在「其他流程」）。下方是內建文件清單與資料存取說明。', { full: false });
-  await page.locator('#docListRef summary').click();
+  await page.getByRole('tab', { name: '內建文件清單' }).click();   // 2026/12/04 機構設定改成分頁
   await shot(page, '內建入住文件清單（唯讀）', '七大類、繳交類型、提交時機與有效天數；標示為示範機構的參考設定。', { sel: '#docListRef' });
+  await page.getByRole('tab', { name: '資料存取與權限' }).click();
   await shot(page, '資料存取與權限', '五種角色可看與可做的事，以及資料庫權限（RLS）、檔案權限與操作紀錄的實際保護方式。', { sel: '#accessCard' });
   await page.goto('/settings.html?view=accounts');
   await expect(page.locator('#accRows')).toBeVisible();
@@ -166,7 +167,7 @@ test('展示腳本截圖', async ({ page }) => {
   await page.getByRole('button', { name: '確認申請並轉交護理部門' }).click();
   await expect(page).toHaveURL(/dashboard\.html$/);
   await must(staff.rpc('confirm_case', { p_case: B.case_id, p_called: true, p_chart: '', p_admit: '2026-12-20' }), '確認陳金水');
-  await page.goto(`/cases.html?case=${A.case_id}`);
+  await page.goto(`/cases.html?case=${A.case_id}#tab=basic`);
   await shot(page, '行政案件頁：護理分配', '顯示分配狀態；由具案件分配權限的護理人員安排，行政只能查看。', { sel: '.card:has(#assignInfo)' });
   await logout(page);
   await login(page, 'nurse@example.com');
@@ -203,7 +204,7 @@ test('展示腳本截圖', async ({ page }) => {
   const nf = page.locator('details.folder').filter({ hasText: A.no });
   await openFolder(nf);
   await shot(page, '護理工作清單', '文件還沒上傳就出現「照護文件需求確認：張秀英」。');
-  await page.goto(`/assessment.html?case=${A.case_id}`);
+  await page.goto(`/assessment.html?case=${A.case_id}#tab=care`);
   await shot(page, '照護文件需求確認', '列出管路、傷口、吞嚥的判斷與文件狀態；說明這不是收治評估。', { sel: '#needCard' });
   const judge = async (name, choice, note, snap) => {
     await page.locator('#needCard tr').filter({ hasText: name }).getByRole('button', { name: '判斷' }).click();
@@ -219,7 +220,7 @@ test('展示腳本截圖', async ({ page }) => {
   await judge('傷口評估與照護紀錄', '本案不需要', '家屬表示目前沒有傷口');
   await logout(page);
   await login(page, 'staff@example.com');
-  await page.goto(`/cases.html?case=${A.case_id}`);
+  await page.goto(`/cases.html?case=${A.case_id}#tab=docs`);
   await shot(page, '行政案件頁：文件與要求', '顯示「護理已確認：需要／不需要」，行政不能修改；系統自動建立的補件要求也列在這裡。', { sel: '#docTable' });
   await page.getByRole('link', { name: '要求補件' }).click();
   await shot(page, '行政：要求家屬補件', '護理判定不需要（或尚待確認）的照護紀錄不能勾選，需請護理重新判斷。');
@@ -340,8 +341,9 @@ test('展示腳本截圖', async ({ page }) => {
   await page.waitForURL(/dashboard\.html/, { timeout: 30000 });
   /* 管路、吞嚥資料：人工輸入重點並確認（不截圖）。要在習慣卡初審之前：初審後已確認的管路、吞嚥改變，初審會失效（000030） */
   await reviewUI(page, AD.tubeCare); await reviewUI(page, AD.swallow);
-  await page.goto(`/assessment.html?case=${A.case_id}`);
+  await page.goto(`/assessment.html?case=${A.case_id}#tab=care`);
   await shot(page, '住民資料：診斷清單', '逐筆確認的診斷已同步到診斷清單，可補 ICD-10-CM 代碼（人工輸入，系統只檢查格式）。', { sel: '#sec-dx' });
+  await page.getByRole('tab', { name: '生活資訊與習慣卡' }).click();   // 住民資料分成分頁（2026/12/04）
   await shot(page, '習慣卡初審', '審核家屬最新提交的版本：家屬寫的過敏和醫院資料不同時，要填處理說明後再確認審核完成。', { sel: '#habitReview' });
   for (const inp of await page.locator('[id^="hrRes-"]').all()) await inp.fill('已電話確認，海鮮是食物過敏；藥物過敏以醫院資料為準');
   await page.getByRole('button', { name: '確認習慣卡審核完成' }).click();
@@ -355,7 +357,7 @@ test('展示腳本截圖', async ({ page }) => {
   await page.waitForURL(/dashboard\.html/, { timeout: 30000 });
   await logout(page);
   await login(page, 'staff@example.com');
-  await page.goto(`/cases.html?case=${A.case_id}`);
+  await page.goto(`/cases.html?case=${A.case_id}#tab=docs`);
   await shot(page, '補件 Email 通知（模擬）', '每個正式補件事件一筆通知工作；畫面標示「模擬已寄送（測試環境未實際寄出）」，信件不含病歷、診斷或身分證字號。', { sel: '#reqMailCard' });
   await logout(page);
 
@@ -391,7 +393,7 @@ test('展示腳本截圖', async ({ page }) => {
   await shot(page, '通知', '機構通知集中在「通知」頁（已讀／未讀、住民與案件編號、前往案件）。');
   await logout(page);
   await login(page, 'staff@example.com');
-  await page.goto(`/cases.html?case=${A.case_id}`);
+  await page.goto(`/cases.html?case=${A.case_id}#tab=basic`);
   await shot(page, '行政：記錄簽約結果', '簽約在機構現場完成，按「家屬已簽約」記錄；契約以這個紀錄為完成，不需要上傳契約檔案。', { full: false });
   await page.getByRole('button', { name: '家屬已簽約' }).click();
   await expect(page.locator('.toast')).toContainText('已記錄');
@@ -449,7 +451,7 @@ test('展示腳本截圖', async ({ page }) => {
   await shot(page, '審核照顧摘要卡', 'A 健康與照護重點由已確認資料帶入（主要健康問題是逐筆確認的診斷）；B 生活與個人偏好沿用審核完成的習慣卡；選照服員後開放。');
   await page.getByRole('button', { name: '確認並開放給照顧服務員' }).click();
   await page.waitForURL(/dashboard\.html/, { timeout: 30000 });
-  await page.goto(`/assessment.html?case=${A.case_id}`);
+  await page.goto(`/assessment.html?case=${A.case_id}#tab=overview`);
   await shot(page, '住民資料', '案件資訊、進度、已確認資料、診斷、照護文件需求、文件、習慣卡、摘要卡狀態與處理歷程。');
   await page.goto('/dashboard.html');
   await soft(async () => { await page.getByRole('button', { name: '已完成' }).or(page.getByRole('link', { name: '已完成' })).first().click();
@@ -482,7 +484,7 @@ test('展示腳本截圖', async ({ page }) => {
   await shot(page, '先簽後審：案件詳情', '一開始就列出全部文件，分成「評估前文件」與「入住前文件（目前需要準備）」。');
   await logout(page);
   await login(page, 'staff@example.com');
-  await page.goto(`/cases.html?case=${B.case_id}`);
+  await page.goto(`/cases.html?case=${B.case_id}#tab=basic`);
   await shot(page, '先簽後審：行政案件頁', '流程顯示「先簽後審」，有「記錄入住契約」區塊；資料授權同意書不等於入住契約。', { full: false });
   const L = (await service().from('cases').select('id, no').eq('family_id', liu.id).single()).data;
   await must(staff.rpc('confirm_case', { p_case: L.id, p_called: true, p_chart: '', p_admit: '2026-12-28' }), '確認劉春梅');
@@ -502,7 +504,7 @@ test('展示腳本截圖', async ({ page }) => {
   await login(page, 'staff@example.com');
   await page.goto(`/cases.html?case=${L.id}`);
   await shot(page, '行政：代理權核實', '裁定書收件前「確認代理權」不能按；收件核對後填核實說明並確認，授權才生效。系統只記錄核實結果，不判斷代理權的法律效力。', { sel: '#proofCard' });
-  await page.goto(`/cases.html?case=${A.case_id}`);
+  await page.goto(`/cases.html?case=${A.case_id}#tab=history`);
   await soft(async () => { await page.locator('#timeline summary').first().click().catch(() => {});
     await shot(page, '處理歷程', '依時間排列的事件、日期時間、操作角色與人員；家屬、行政、護理都看得到。', { sel: '#timeline' }); });
   await logout(page);
@@ -514,7 +516,7 @@ test('展示腳本截圖', async ({ page }) => {
   await expect(page.locator('#testRows tr')).toHaveCount(4);
   await shot(page, '測試資料', '四筆虛構測試案件與目前狀態，可建立或恢復起始狀態；只影響這四筆測試案件，正式環境不會出現。');
   await page.goto('/settings.html?view=logs');
-  await shot(page, '操作紀錄', '列出每個動作；每頁 50 筆，可往前翻頁。紀錄只能新增，不能修改或刪除。', { full: false });
+  await shot(page, '操作紀錄', '列出每個動作；每頁 20 筆，可往前翻頁。紀錄只能新增，不能修改或刪除。', { full: false });
   await page.goto('/settings.html?view=mail-errors');
   await shot(page, '寄送異常', '列出寄送失敗、寄送中逾時、待寄送太久、補件沒有通知工作的項目（正常時是空的）。', { full: false });
   await page.goto('/settings.html?view=accounts');

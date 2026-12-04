@@ -109,6 +109,7 @@ test('護理：需求判斷 → 出院摘要逐欄核對（診斷逐筆）→ �
   /* 習慣卡初審：審核完成 */
   await page.goto(`/assessment.html?case=${f.caseId}`);
   await expect(page.locator('#habitReview')).toContainText('待審核');
+  await page.getByRole('tab', { name: '生活資訊與習慣卡' }).click();   // 住民資料分成分頁（2026/12/04）
   await page.getByRole('button', { name: '確認習慣卡審核完成' }).click();
   await expect(page.locator('.toast')).toHaveText('已完成習慣卡審核');
   await expect(page.locator('#habitReview')).toContainText('審核完成');

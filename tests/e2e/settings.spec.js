@@ -17,7 +17,7 @@ test('管理員：帳號管理、機構設定（文件清單、資料存取說�
   await expect(page.getByRole('heading', { name: '機構設定' })).toBeVisible();
   await expect(page.locator('input[name="name"]')).toHaveValue('康和長照中心');
   await expect(page.locator('input[name="mode"][value="先審後簽"]')).toBeChecked();
-  await page.locator('#docListRef summary').click();
+  await page.getByRole('tab', { name: '內建文件清單' }).click();   // 2026/12/04 機構設定改成分頁
   await expect(page.locator('#docListRef')).toContainText('示範機構的參考設定');
   await expect(page.locator('#accessCard')).toContainText('資料庫權限（RLS）');
   await expect(page.locator('#accessCard')).not.toContainText('尚未實作');
@@ -29,7 +29,7 @@ test('管理員：帳號管理、機構設定（文件清單、資料存取說�
 
   await page.getByRole('link', { name: '操作紀錄' }).click();
   await expect(page.getByRole('heading', { name: '操作紀錄' })).toBeVisible();
-  await expect(page.locator('#logRows tr')).toHaveCount(50);
+  await expect(page.locator('#logRows tr')).toHaveCount(20);   // 2026/12/04 每頁改為 20 筆（客戶要求頁面不要太長）
   await page.getByRole('link', { name: '較舊的紀錄 →' }).click();
   await expect(page).toHaveURL(/view=logs&page=1/);
   await expect(page.locator('main')).toContainText('第 2／');

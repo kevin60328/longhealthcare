@@ -16,7 +16,45 @@ export function showFlash(){
 }
 
 /* 「這頁要做什麼」說明區塊 */
-export const purpose = t => `<p class="purpose"><strong>這頁要做什麼</strong><span>${t}</span></p>`;
+/* 分頁標籤（2026/12/04 客戶要求：頁面不要太長、少用捲軸）：長頁面分成幾個分頁，一次只顯示一個；內容不刪，只是收在其他分頁。
+ * 用法：main.innerHTML = … + tabsHtml('case', [{ id: 'basic', label: '基本資料', html: '…' }, …]) + …；畫好後呼叫 bindTabs(main, 'case')。
+ * 預設顯示哪個分頁：網址 #tab=<id>（例如從文件頁回來直接到「文件」分頁）→ 這個瀏覽器分頁上次選的（sessionStorage）→ 第一個。
+ * 其他分頁的內容仍在頁面上（只是隱藏），所以原本綁定的按鈕事件照常運作。 */
+export function tabsHtml(key, tabs){
+  let want = (location.hash.match(/tab=([\w-]+)/) || [])[1];
+  if (!want) try { want = sessionStorage.getItem('tab:' + key); } catch { /* 無法讀取就用第一個 */ }
+  const cur = tabs.some(t => t.id === want) ? want : tabs[0].id;
+  return `<div class="tabs" role="tablist" aria-label="頁面分頁" data-tabs="${esc(key)}">${tabs.map(t => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === cur}" tabindex="${t.id === cur ? 0 : -1}" data-tab-btn="${t.id}">${esc(t.label)}${t.badge ? ` <span class="tab-badge">${esc(t.badge)}</span>` : ''}</button>`).join('')}</div>`
+    + tabs.map(t => `<div class="tab-panel" role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" data-tab-panel="${t.id}"${t.id === cur ? '' : ' hidden'}>${t.html}</div>`).join('');
+}
+export function bindTabs(root, key){
+  const bar = root.querySelector(`[data-tabs="${key}"]`); if (!bar) return;
+  const btns = () => [...bar.querySelectorAll('[data-tab-btn]')];
+  const show = id => {
+    btns().forEach(b => { const on = b.dataset.tabBtn === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    root.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== id; });
+    try { sessionStorage.setItem('tab:' + key, id); } catch { /* 無法保存只是下次回到第一個分頁 */ }
+  };
+  /* 使用者切換分頁時，網址也記下 #tab=…（重新整理會停在同一個分頁；不新增瀏覽紀錄，上一頁仍回到前一個畫面） */
+  const pick = id => { show(id); try { history.replaceState(null, '', location.pathname + location.search + '#tab=' + id); } catch { /* 不影響切換 */ } };
+  bar.addEventListener('click', e => { const b = e.target.closest('[data-tab-btn]'); if (b) pick(b.dataset.tabBtn); });
+  /* 鍵盤：左右鍵切換分頁（無障礙的分頁標籤慣例） */
+  bar.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const list = btns(), i = list.findIndex(b => b.getAttribute('aria-selected') === 'true');
+    const next = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length];
+    pick(next.dataset.tabBtn); next.focus(); e.preventDefault();
+  });
+  /* 網址指向分頁裡的某個區塊（例如摘要卡頁連到住民資料的 #sec-dx）：切到包含那個區塊的分頁並捲過去 */
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h && !h.startsWith('tab=')){
+    let el = null; try { el = root.querySelector('#' + CSS.escape(h)); } catch { /* 不是合法的 id 就略過 */ }
+    const panel = el && el.closest('[data-tab-panel]');
+    if (panel){ show(panel.dataset.tabPanel); el.scrollIntoView(); }
+  }
+}
+
+export const purpose = t =>`<p class="purpose"><strong>這頁要做什麼</strong><span>${t}</span></p>`;
 
 /* 狀態標籤；tone：ok／warn／bad／info／mute */
 export const pill = (t, tone = 'mute') => `<span class="pill ${tone}">${esc(t)}</span>`;

@@ -67,6 +67,7 @@ test('家屬上傳 → 行政收件核對 → 要求補件 → Email 模擬寄�
   /* 行政：案件頁 → 要求補件（住民身分證明文件、清單外的其他資料）→ 補件 Email 模擬寄送 */
   await page.goto('/cases.html?case=' + f.caseId);
   await expect(page.locator('#docTable tr').filter({ hasText: '住民身分證明文件' })).toContainText('確認符合');
+  await page.getByRole('tab', { name: '文件與要求' }).click();   // 案件詳情分成分頁（2026/12/04）
   await page.getByRole('link', { name: '要求補件' }).click();
   await expect(page.getByRole('heading', { name: `要求申請人補件：${f.name}` })).toBeVisible();
   await expect(page.locator('label.choice').filter({ hasText: '管路留置' }).locator('input')).toBeDisabled();
