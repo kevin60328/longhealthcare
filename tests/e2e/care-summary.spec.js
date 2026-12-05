@@ -1,11 +1,11 @@
-/* 階段 8：care-summary.html 只讀的檢查（照服員看 T-D 摘要卡、語言切換、沒開放給自己的看不到；護理的摘要卡管理頁）。
+/* 階段 8：care-summary.html 只讀的檢查（照服員看 T-D 摘要卡、只有中文、沒開放給自己的看不到；護理的摘要卡管理頁）。
  * 會寫入資料的流程（開放、停用）在 writes/care-summary.spec.js。 */
 import { test, expect } from '@playwright/test';
 import { login, currentTab, service } from './helpers.js';
 
 const caseIdOf = async no => (await service().from('cases').select('id').eq('no', no).single()).data.id;
 
-test('照服員：住民清單 → 看 T-D 摘要卡（區塊 A、B、來源標籤）；切換印尼文、越南文欄位標題並標示未經母語人士確認', async ({ page }) => {
+test('照服員：住民清單 → 看 T-D 摘要卡（區塊 A、B、來源標籤）；只有中文、沒有語言切換', async ({ page }) => {
   await login(page, 'care@example.com');
   await page.locator('.task').filter({ hasText: '吳月娥' }).getByRole('link', { name: '看摘要卡' }).click();
   await expect(page).toHaveURL(/care-summary\.html\?case=/);
@@ -14,12 +14,9 @@ test('照服員：住民清單 → 看 T-D 摘要卡（區塊 A、B、來源標�
   await expect(page.locator('main')).toContainText('B. 生活與個人偏好（家屬提供之生活資訊）');
   await expect(page.locator('.cblock[data-k="call"]')).toContainText('月娥阿姨');
   await expect(page.locator('.src.fam').first()).toHaveText('家屬提供');
-  await page.getByRole('button', { name: 'Bahasa' }).click();
-  await expect(page.getByRole('heading', { name: 'Kartu ringkasan perawatan：吳月娥' })).toBeVisible();
-  await expect(page.locator('#langNote')).toContainText('尚未經母語人士確認');
-  await expect(page.locator('.cblock[data-k="allergy"] .cl small')).toHaveText('過敏');
-  await page.getByRole('button', { name: 'Tiếng Việt' }).click();
-  await expect(page.getByRole('heading', { name: 'Thẻ tóm tắt chăm sóc：吳月娥' })).toBeVisible();
+  /* 2026/12/05 使用者決定先以中文為主：沒有語言切換按鈕，欄位標題是中文 */
+  await expect(page.locator('[data-lang]')).toHaveCount(0);
+  await expect(page.locator('.cblock[data-k="allergy"] .cl')).toHaveText('過敏');
   await expect(page.locator('main')).toContainText('內容只能查看，不能修改');
   await expect(page.locator('main textarea, main input')).toHaveCount(0);
   expect(await currentTab(page)).toBe('home');

@@ -2,9 +2,9 @@
  * 用暫時家屬帳號提出申請；結束時案件結案、帳號停用。 */
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { login, service, env } from '../helpers.js';
+import { login, service, env, signIn } from '../helpers.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const users = [];
 test.describe.configure({ mode: 'serial' });
 test.afterAll(async () => {
@@ -22,7 +22,7 @@ async function familyCase({ phone = '0912000666', name } = {}){
   if (error) throw error;
   users.push(data.user.id);
   const db = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-  await db.auth.signInWithPassword({ email, password: PW });
+  await signIn(db, { email, password: PW });
   const r = await db.rpc('create_application', { p_token: 'e2e5-' + Date.now() + n, p_name: '流程住民' + n, p_nid: 'Y2' + String(Date.now() * 10 + n).slice(-8), p_birth: '1939-09-09', p_relation: '女兒', p_hospital: '', p_admit: '2026-12-29' });
   if (r.error) throw r.error;
   return { db, email, caseId: r.data.case_id, no: r.data.no, name: '流程住民' + n };

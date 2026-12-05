@@ -34,9 +34,12 @@ export function isTransient(e){
 
 async function fetchModel(meProfile, { caseId = null, includeClosed = false } = {}){
   const db = supabase();
+  /* 申請人、照服員在 RLS 下只看得到自己的帳號，登入時已讀過（meProfile），不用再查一次（2026/12/05 程式碼審查 效能-3）。
+   * 行政、護理、管理員要看申請人的電話、Email，照舊讀取 RLS 範圍內的帳號。 */
+  const ownOnly = meProfile.role === 'family' || meProfile.role === 'care';
   const read = () => Promise.all([
     db.rpc('get_case_models', { p_case: caseId, p_include_closed: includeClosed }),
-    db.from('profiles').select('id, email, name, role, want, status, phone, can_assign_nurse'),
+    ownOnly ? Promise.resolve({ data: [meProfile], error: null }) : db.from('profiles').select('id, email, name, role, want, status, phone, can_assign_nurse'),
     db.from('org_settings').select('*').eq('id', 1).maybeSingle(),
     db.from('doc_catalog').select('key, why, "where", on_demand').order('sort'),
     db.rpc('staff_directory')

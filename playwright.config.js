@@ -21,6 +21,9 @@ export default defineConfig({
   /* 階段 10：失敗的測試自動重跑一次。雲端免費方案偶爾整體變慢（「系統載入中」超過 10 秒），重跑通常就過。
    * 重跑才通過的測試，報告會另外標成 flaky（不算在 passed 裡），回報時要分開寫；重跑仍失敗才是真的失敗 */
   retries: 1,
+  /* 另外輸出 JSON 報告，跑完後由 scripts/test-summary.mjs 列出「重跑才通過」的測試名稱（2026/12/05 程式碼審查 QA-4），
+   * 避免 flaky 只顯示成一個數字被忽略。用法：npm run test:e2e 之後 npm run test:summary */
+  reporter: [['list'], ['json', { outputFile: 'test-results/report.json' }]],
   timeout: 60000,
   expect: { timeout: 10000 },
   use: { baseURL: REMOTE || 'http://127.0.0.1:5173' },

@@ -5,7 +5,7 @@
  * 臨時密碼只回傳給這次呼叫的管理員畫面顯示一次，不寫進資料庫或紀錄。
  *
  * 呼叫：supabase.functions.invoke('admin-users', { body: { action: 'reset', user_id } }) → { ok, password } */
-import { adminClient, caller, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, json, CORS, serve } from '../_shared/server.ts';
 
 /* 臨時密碼：符合密碼規則（至少 8 碼、含英文字母與數字），用密碼學亂數產生 */
 function tempPassword(){
@@ -15,7 +15,7 @@ function tempPassword(){
   return s + dig[bytes[6] % dig.length] + dig[bytes[7] % dig.length];
 }
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = adminClient();

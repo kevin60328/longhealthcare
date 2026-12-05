@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { login, service, env } from '../e2e/helpers.js';
 
-const OUT = 'demo-shots', PW = 'Temp-pass-0001', DOCS = 'reference/sample_docs/';
+const OUT = 'demo-shots', PW = 'T-' + crypto.randomUUID(), DOCS = 'reference/sample_docs/';
 mkdirSync(OUT, { recursive: true });
 const manifest = [];
 let seq = 0, scene = '';
@@ -152,7 +152,7 @@ test('展示腳本截圖', async ({ page }) => {
   const B = await must(chen.db.rpc('create_application', { p_token: 'demo-b-' + Date.now(), p_name: '陳金水', p_nid: nid('Q1'), p_birth: '1936-09-20', p_relation: '女兒', p_hospital: '港都醫院', p_admit: '2026-12-20' }), '陳金水申請');
   /* 陳金水是先簽後審（機構預設是先審後簽；展示資料 C-0002 也是建立時指定） */
   await must(service().from('cases').update({ flow_mode: '先簽後審' }).eq('id', B.case_id), '陳金水改先簽後審');
-  const AD = await docsOf(A.case_id), BD = await docsOf(B.case_id);
+  const AD = await docsOf(A.case_id);
   const staff = await staffDb('staff@example.com'), nurse = await staffDb('nurse@example.com');
   const NURSE = (await service().from('profiles').select('id').eq('email', 'nurse@example.com').single()).data.id;
   const NURSE2 = (await service().from('profiles').select('id').eq('email', 'nurse2@example.com').single()).data.id;
@@ -467,8 +467,6 @@ test('展示腳本截圖', async ({ page }) => {
   await page.goto(`/care-summary.html?case=${A.case_id}`);
   await expect(page.locator('.cblock').first()).toBeVisible();
   await shot(page, '照顧摘要卡', 'A 健康與照護重點、B 生活與個人偏好，每欄標示來源；照服員只能看，不能改，也看不到證件、契約或費用。');
-  await page.locator('[data-lang="id"]').click();
-  await shot(page, '照顧摘要卡（Bahasa）', '欄位標題可切換印尼文、越南文；翻譯未經母語人士確認，畫面有標示。', { full: false });
   await logout(page);
 
   /* ===== 場景 13：照護需求改變後重新確認 ===== */

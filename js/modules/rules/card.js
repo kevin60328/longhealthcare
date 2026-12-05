@@ -11,6 +11,8 @@ export const HINT_RULES = [
   [/metformin|insulin|glimepiride|gliclazide|sitagliptin/i, '服用降血糖藥：冒冷汗、發抖、反應變慢要立即通報'],
   [/amlodipine|losartan|valsartan|bisoprolol|nifedipine/i, '服用降血壓藥：扶起身時要慢，注意頭暈']
 ];
+/* 2026/12/05 使用者決定照服員畫面先以中文為主：care-summary.js 只用 LANG.zh，id（印尼文）、vi（越南文）暫不顯示。
+ * 這裡保留原型的翻譯（tests/unit/card.test.js 逐字比對原型），之後要加回語言切換時直接使用。 */
 export const LANG = {
   zh:{call:'慣用稱呼',move:'行動與跌倒風險',food:'吞嚥與飲食',tube:'管路',risk:'其他重要照護提醒',allergy:'過敏',habit:'生活習慣',hint:'用藥及照護注意事項',title:'照顧摘要卡',arrive:'預計入住',dx:'主要健康問題',wound:'傷口',comm:'語言與溝通',routine:'生活作息',adl:'日常活動協助',prefs:'飲食及活動偏好',soothe:'情緒與安撫方式',famNote:'其他家屬提供的注意事項',secA:'健康與照護重點',secB:'生活與個人偏好（家屬提供之生活資訊）',pending:'待確認資訊'},
   id:{call:'Panggilan',move:'Mobilitas & risiko jatuh',food:'Menelan & makan',tube:'Selang',risk:'Peringatan perawatan penting',allergy:'Alergi',habit:'Kebiasaan',hint:'Peringatan obat & perawatan',title:'Kartu ringkasan perawatan',arrive:'Rencana masuk',dx:'Masalah kesehatan utama',wound:'Luka',comm:'Bahasa & komunikasi',routine:'Rutinitas harian',adl:'Bantuan aktivitas harian',prefs:'Kesukaan makanan & kegiatan',soothe:'Emosi & cara menenangkan',famNote:'Catatan lain dari keluarga',secA:'Kesehatan & perawatan utama',secB:'Kehidupan & preferensi (info dari keluarga)',pending:'Info belum dikonfirmasi'},

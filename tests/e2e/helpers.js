@@ -42,7 +42,7 @@ export async function currentTab(page){
 
 /* 暫時帳號：profile 欄位直接用 service role 設定（role、status、phone、must_change_password…） */
 const made = [];
-export async function tempUser(profile = {}, password = 'Temp-pass-0001'){
+export async function tempUser(profile = {}, password = 'T-' + crypto.randomUUID()){   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
   const svc = service();
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
   const { data, error } = await svc.auth.admin.createUser({
@@ -69,4 +69,12 @@ export async function cleanupUsers(){
 export async function autoConfirm(){
   const r = await fetch(env.SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: env.SUPABASE_ANON_KEY } });
   return (await r.json()).mailer_autoconfirm === true;
+}
+
+/* 用 supabase-js 用戶端登入並檢查結果（2026/12/05 架構-2 步驟 1 的完整測試中發現）：
+ * 原本直接 await x.auth.signInWithPassword(…) 不看結果，登入被 Supabase 頻率限制擋下時，
+ * 後面的呼叫會變成「未登入」，錯誤訊息是 permission denied，看不出真正原因。改成登入失敗就直接報錯。 */
+export async function signIn(client, creds){
+  const { error } = await client.auth.signInWithPassword(creds);
+  if (error) throw new Error(`測試帳號 ${creds.email} 登入失敗：${error.message}`);
 }

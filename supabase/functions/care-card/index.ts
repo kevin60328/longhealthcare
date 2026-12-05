@@ -11,9 +11,9 @@
  *    依同一份規則檢查「停用期間依據資料是否改變」（把卡當成已開放來比對，與原型 card-resume 相同）；
  *    有變更就拒絕，請改用「修訂內容」；沒有變更才以 service role 呼叫 resume_care_card_as（資料庫再檢查承辦身分與狀態）。
  *    呼叫：{ action: 'resume', case_id }；權限：這位住民的承辦護理師。 */
-import { adminClient, caller, loadCase, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, loadCase, json, CORS, serve } from '../_shared/server.ts';
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = adminClient();

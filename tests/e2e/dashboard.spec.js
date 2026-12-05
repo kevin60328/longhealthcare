@@ -12,13 +12,38 @@ const BASES = [];
 for (const s of F.scenarios){ if (!BASES.some(b => b.input.c.id === s.input.c.id)) BASES.push(s); }
 const protoTasks = email => BASES.flatMap(b => (b.out.roles[email] || { tasks: [] }).tasks);
 const phaseOf = no => BASES.find(b => b.input.c.no === no).out.case;
+/* 測試環境是共用的：同事人工測試建立的案件（例如 C-1097）會一起出現在工作清單。
+ * 種子案件的數字仍要和原型完全相同；種子以外的案件另外從畫面或資料庫算出來加上去，不讓人工測試資料弄壞測試（2026/12/05 程式碼審查 QA-1）。 */
+const SEED = ['C-0001', 'C-0002', 'T-A', 'T-B', 'T-C', 'T-D'];
+/* 工作清單上「種子以外」的資料夾：資料夾數、全部待辦數、必要待辦數、各標籤數 */
+const extraFolders = page => page.evaluate(seed => {
+  const out = { folders: 0, all: 0, req: 0, tags: {} };
+  for (const d of document.querySelectorAll('details.folder')){
+    const no = (d.querySelector('summary .mono') || {}).textContent || '';
+    if (seed.includes(no.trim())) continue;
+    out.folders++;
+    for (const li of d.querySelectorAll('li.task')){
+      out.all++; const opt = [...li.querySelectorAll('.pill')].some(p => p.textContent.trim() === '選填');
+      if (!opt) out.req++;
+      const tag = (li.querySelector('.pill') || {}).textContent || ''; out.tags[tag] = (out.tags[tag] || 0) + 1;
+    }
+  }
+  return out;
+}, SEED);
+/* 某個帳號名下、種子以外的案件編號（含結案） */
+const extraCasesOf = async email => {
+  const svc = service();
+  const { data: f } = await svc.from('profiles').select('id').eq('email', email).single();
+  const { data } = await svc.from('cases').select('no').eq('family_id', f.id);
+  return data.map(c => c.no).filter(no => !SEED.includes(no));
+};
 
 test.describe('家屬', () => {
   test('個人首頁：列出自己的申請與原型相同的狀態；入口連到申請頁與申請紀錄', async ({ page }) => {
     await login(page, 'family3@example.com');
     await expect(page.getByRole('heading', { name: '個人首頁' })).toBeVisible();
-    const rows = page.locator('#myCaseList .todo');
-    await expect(rows).toHaveCount(2);
+    const rows = page.locator('#myCaseList .todo'), extra = await extraCasesOf('family3@example.com');
+    await expect(rows).toHaveCount(2 + extra.length);
     for (const no of ['T-A', 'T-B']){
       const row = rows.filter({ hasText: no });
       await expect(row.locator('.pill')).toHaveText(phaseOf(no).famPhase);
@@ -27,16 +52,16 @@ test.describe('家屬', () => {
     await expect(page.getByRole('link', { name: '開始入住申請' })).toHaveAttribute('href', 'application.html?view=apply');
     await page.getByRole('link', { name: /我的申請紀錄/ }).click();
     await expect(page).toHaveURL(/view=mycases$/);
-    await expect(page.locator('#myCaseRows tr')).toHaveCount(2);
+    await expect(page.locator('#myCaseRows tr')).toHaveCount(2 + extra.length);
     expect(await currentTab(page)).toBe('home');
   });
 
   test('沒有申請的家屬：顯示「目前尚無入住申請」', async ({ page }) => {
     const svc = service();
-    const email = `e2e-fam-${Date.now()}@example.com`;
-    const { data } = await svc.auth.admin.createUser({ email, password: 'Temp-pass-0001', email_confirm: true, user_metadata: { name: 'E2E 家屬', phone: '0912000111', want: 'family' } });
+    const email = `e2e-fam-${Date.now()}@example.com`, pw = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
+    const { data } = await svc.auth.admin.createUser({ email, password: pw, email_confirm: true, user_metadata: { name: 'E2E 家屬', phone: '0912000111', want: 'family' } });
     try {
-      await login(page, email, { portal: 'applicant', password: 'Temp-pass-0001' });
+      await login(page, email, { portal: 'applicant', password: pw });
       await expect(page.locator('#noCase')).toContainText('目前尚無入住申請');
     } finally { await svc.auth.admin.deleteUser(data.user.id); }
   });
@@ -45,10 +70,11 @@ test.describe('家屬', () => {
     const svc = service();
     const { data: fam } = await svc.from('profiles').select('id').eq('email', 'family3@example.com').single();
     const { data: c } = await svc.from('cases').select('id').eq('no', 'T-A').single();
+    const { count: before } = await svc.from('notices').select('id', { count: 'exact', head: true }).eq('to', fam.id).is('read_at', null);
     const { data: n } = await svc.from('notices').insert({ case_id: c.id, to: fam.id, text: 'E2E 測試通知：請補件' }).select('id').single();
     try {
       await login(page, 'family3@example.com');
-      await expect(page.locator('nav.subnav [data-tab="notices"] .badge')).toHaveText('1');
+      await expect(page.locator('nav.subnav [data-tab="notices"] .badge')).toHaveText(String(before + 1));
       await page.getByRole('link', { name: /通知/ }).click();
       const row = page.locator('#noticeList .todo').filter({ hasText: 'E2E 測試通知' });
       await expect(row.locator('.pill')).toHaveText('未讀');           // 打開當下先顯示原本的未讀
@@ -85,11 +111,13 @@ test.describe('行政工作清單', () => {
     const want = protoTasks('staff@example.com');
     await login(page, 'staff@example.com');
     await expect(page.getByRole('heading', { name: '今天要處理的事' })).toBeVisible();
-    await expect(page.locator('nav.subnav [data-tab="home"] .badge')).toHaveText(String(want.length));
-    await expect(page.getByRole('link', { name: `待處理（${want.length}）` })).toBeVisible();
+    await expect(page.locator('details.folder').first()).toBeAttached();
+    const x = await extraFolders(page), tagN = (...tags) => tags.reduce((n, t) => n + (x.tags[t] || 0), 0);
+    await expect(page.locator('nav.subnav [data-tab="home"] .badge')).toHaveText(String(want.length + x.all));
+    await expect(page.getByRole('link', { name: `待處理（${want.filter(t => !t.opt).length + x.req}）` })).toBeVisible();
     const tile = label => page.locator('.tile').filter({ hasText: label }).locator('.n');
-    await expect(tile('新申請待確認')).toHaveText(String(want.filter(t => t.tag === '新申請').length));
-    await expect(tile('收件待核對')).toHaveText(String(want.filter(t => ['收件', '身分'].includes(t.tag)).length));
+    await expect(tile('新申請待確認')).toHaveText(String(want.filter(t => t.tag === '新申請').length + tagN('新申請')));
+    await expect(tile('收件待核對')).toHaveText(String(want.filter(t => ['收件', '身分'].includes(t.tag)).length + tagN('收件', '身分')));
   });
 
   test('個案資料夾：每案一個、預設收合；展開後重新整理仍記得；待辦按鈕連到對應頁面', async ({ page }) => {
@@ -97,7 +125,8 @@ test.describe('行政工作清單', () => {
     await login(page, 'staff@example.com');
     const folders = page.locator('details.folder');
     const groups = new Set(protoTasks('staff@example.com').map(t => t.cid));
-    await expect(folders).toHaveCount(groups.size);
+    await expect(folders.first()).toBeAttached();
+    await expect(folders).toHaveCount(groups.size + (await extraFolders(page)).folders);
     for (const d of await folders.all()) expect(await d.getAttribute('open')).toBeNull();
     const a = folders.filter({ hasText: 'C-0002' });
     await a.locator(':scope > summary').click();
@@ -147,7 +176,8 @@ test.describe('護理工作清單', () => {
     const want = protoTasks('nurse@example.com');
     await login(page, 'nurse@example.com');
     await expect(page.getByRole('heading', { name: '我的工作清單' })).toBeVisible();
-    await expect(page.locator('nav.subnav [data-tab="home"] .badge')).toHaveText(String(want.length));
+    await expect(page.locator('details.folder').first()).toBeAttached();
+    await expect(page.locator('nav.subnav [data-tab="home"] .badge')).toHaveText(String(want.length + (await extraFolders(page)).all));
     for (const no of ['T-A', 'T-B', 'T-C', 'T-D']) await expect(page.locator('details.folder').filter({ hasText: no })).toHaveCount(1);
     await expect(page.locator('details.folder').filter({ hasText: 'C-0001' })).toHaveCount(0);   // 不是自己承辦的
     const b = page.locator('details.folder').filter({ hasText: 'T-B' });

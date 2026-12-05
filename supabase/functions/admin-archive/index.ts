@@ -6,9 +6,9 @@
  *       → Storage 刪除 → archive_case_as（標示已刪除的檔案、刪暫存、記錄封存狀態；有刪除失敗時狀態為「處理未完成」）。
  *
  * 呼叫：supabase.functions.invoke('admin-archive', { body: { case_id } }) → { ok, status, removed, failed } */
-import { adminClient, caller, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, json, CORS, serve } from '../_shared/server.ts';
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = adminClient();

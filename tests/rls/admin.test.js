@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { as, service, anon, URL as SB_URL, ANON } from './helpers.js';
 
-const PW = 'Temp-pass-0001', PNG = readFileSync(new URL('../../reference/sample_docs/01_身分證影本_張秀英.png', import.meta.url));
+const PW = 'T-' + crypto.randomUUID(),   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
+  PNG = readFileSync(new URL('../../reference/sample_docs/01_身分證影本_張秀英.png', import.meta.url));
 let seq = 0;
 const users = [];
 async function tempUser(want, meta = {}){
@@ -20,9 +21,9 @@ async function tempUser(want, meta = {}){
 const prof = id => service().from('profiles').select('*').eq('id', id).single().then(r => r.data);
 const fn = (db, name, body) => db.functions.invoke(name, { body }).then(async r => r.error ? { status: r.error.context?.status, error: await r.error.context.json().catch(() => ({})) } : r.data);
 
-let admin, staff, nurse, ID = {};
+let admin, staff, ID = {};
 beforeAll(async () => {
-  [admin, staff, nurse] = await Promise.all([as('admin@example.com'), as('staff@example.com'), as('nurse@example.com')]);
+  [admin, staff] = await Promise.all([as('admin@example.com'), as('staff@example.com')]);
   for (const p of (await service().from('profiles').select('id, email')).data) ID[p.email.split('@')[0]] = p.id;
 }, 60000);
 afterAll(async () => { for (const id of users) await service().from('profiles').update({ status: '停用' }).eq('id', id); });

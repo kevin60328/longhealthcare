@@ -10,6 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createRules } from '../_shared/core.js';
 import { assembleModel, todayTW } from '../_shared/model-build.js';
+import { serve } from '../_shared/server.ts';   // 只回傳允許的網址（資安-4）
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -18,7 +19,7 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });

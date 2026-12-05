@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { login, service } from '../helpers.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 test.describe.configure({ mode: 'serial' });
 
 test('管理員核准員工申請 → 開啟案件分配權限 → 重設臨時密碼 → 對方用臨時密碼登入後必須改密碼', async ({ page }) => {

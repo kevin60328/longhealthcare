@@ -3,6 +3,17 @@
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* 會自動跳脫的 HTML 樣板（2026/12/05 程式碼審查 架構-1）。
+ * 原本畫面用一般樣板字串組 HTML，每個 ${…} 都要記得包 esc()，漏一個就可能被注入程式（12/04 找到的 from 參數就是這樣）。
+ * 新寫或修改的畫面請改用 html`…`：${…} 預設一律跳脫；確定是本系統產生的 HTML（例如 pill()、另一個 html`…` 的結果）才用 raw() 包起來。
+ * 陣列會逐項處理後接起來；null、undefined、false 顯示成空白。
+ * 用法：main.innerHTML = html`<h1>${c.patient.name}</h1>${raw(pill(p))}${items.map(i => html`<li>${i.name}</li>`)}`; */
+const SAFE = Symbol('safeHtml');
+const safe = s => ({ [SAFE]: true, s: String(s), toString(){ return this.s; } });
+export const raw = s => safe(s == null ? '' : s);
+const part = v => v == null || v === false ? '' : Array.isArray(v) ? v.map(part).join('') : v && v[SAFE] ? v.s : esc(v);
+export const html = (strs, ...vals) => safe(strs.reduce((out, s, i) => out + part(vals[i - 1]) + s));
+
 export function toast(msg){
   const box = document.getElementById('toasts'); if (!box) return;
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
@@ -24,8 +35,11 @@ export function tabsHtml(key, tabs){
   let want = (location.hash.match(/tab=([\w-]+)/) || [])[1];
   if (!want) try { want = sessionStorage.getItem('tab:' + key); } catch { /* 無法讀取就用第一個 */ }
   const cur = tabs.some(t => t.id === want) ? want : tabs[0].id;
-  return `<div class="tabs" role="tablist" aria-label="頁面分頁" data-tabs="${esc(key)}">${tabs.map(t => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === cur}" tabindex="${t.id === cur ? 0 : -1}" data-tab-btn="${t.id}">${esc(t.label)}${t.badge ? ` <span class="tab-badge">${esc(t.badge)}</span>` : ''}</button>`).join('')}</div>`
-    + tabs.map(t => `<div class="tab-panel" role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" data-tab-panel="${t.id}"${t.id === cur ? '' : ' hidden'}>${t.html}</div>`).join('');
+  return `<div class="tabs" role="tablist" aria-label="頁面分頁" data-tabs="${esc(key)}">${tabs.map(t => `<button type="button" role="tab" id="tab-${
+      t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === cur}" tabindex="${t.id === cur ? 0 : -1}" data-tab-btn="${t.id}">${
+      esc(t.label)}${t.badge ? ` <span class="tab-badge">${esc(t.badge)}</span>` : ''}</button>`).join('')}</div>`
+    + tabs.map(t => `<div class="tab-panel" role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" data-tab-panel="${t.id}"${
+        t.id === cur ? '' : ' hidden'}>${t.html}</div>`).join('');
 }
 export function bindTabs(root, key){
   const bar = root.querySelector(`[data-tabs="${key}"]`); if (!bar) return;
@@ -57,6 +71,9 @@ export function bindTabs(root, key){
 export const purpose = t =>`<p class="purpose"><strong>這頁要做什麼</strong><span>${t}</span></p>`;
 
 /* 狀態標籤；tone：ok／warn／bad／info／mute */
+/* 返回連結（原本 assessment、care-summary、documents 各寫一份；審查-2）：網址與文字都經過跳脫 */
+export const backLink = (href, text) => String(html`<a class="back" href="${href}">← ${text}</a>`);
+
 export const pill = (t, tone = 'mute') => `<span class="pill ${tone}">${esc(t)}</span>`;
 
 /* 機構聯絡電話（機構設定有填才顯示） */
@@ -65,7 +82,10 @@ export const helpLine = org => org && org.phone ? `<p class="help">需要幫忙�
 /* 對話框。onOk 回傳字串時當作錯誤訊息顯示在對話框內，不關閉 */
 export function modal({ title, body, ok = '確定', cancel = '取消', danger = false, onOk, noCancel = false }){
   const host = document.getElementById('modal');
-  host.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${esc(title)}</h2><div>${body}</div><div class="err" id="merr" role="alert"></div><div class="row end">${noCancel ? '' : `<button type="button" class="btn" data-m="cancel">${esc(cancel)}</button>`}<button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-m="ok">${esc(ok)}</button></div></div></div>`;
+  host.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${
+      esc(title)}</h2><div>${body}</div><div class="err" id="merr" role="alert"></div><div class="row end">${
+      noCancel ? '' : `<button type="button" class="btn" data-m="cancel">${esc(cancel)}</button>`}<button type="button" class="btn ${
+      danger ? 'danger' : 'primary'}" data-m="ok">${esc(ok)}</button></div></div></div>`;
   decorateRequired(host);
   const close = () => { host.innerHTML = ''; document.removeEventListener('keydown', onKey); };
   const onKey = e => { if (e.key === 'Escape') close(); };
@@ -91,8 +111,10 @@ export function decorateRequired(root){
       const star = document.createElement('span'); star.className = 'req auto'; star.setAttribute('aria-hidden', 'true'); star.textContent = '*';
       /* 找欄位名稱（與原型 decorateRequired 相同）：文字節點 → 包成行內區塊，讓 * 緊接在名稱右側（label 是直式排列）；
        * STRONG／SPAN 元素（例如勾選框旁的說明文字）→ * 放在它後面；都沒有才放在最前面 */
-      const t = [...tgt.childNodes].find(n => (n.nodeType === 3 && n.textContent.trim()) || (n.nodeType === 1 && ['STRONG', 'SPAN'].includes(n.tagName) && !n.classList.contains('hint') && n.textContent.trim()));
-      if (t && t.nodeType === 3){ const w = document.createElement('span'); w.className = 'lbl'; w.textContent = t.textContent.replace(/\s+$/, ''); w.appendChild(star); t.replaceWith(w); }
+      const t = [...tgt.childNodes].find(n => (n.nodeType === 3 && n.textContent.trim()) || (n.nodeType === 1 && ['STRONG',
+          'SPAN'].includes(n.tagName) && !n.classList.contains('hint') && n.textContent.trim()));
+      if (t && t.nodeType === 3){ const w = document.createElement('span'); w.className = 'lbl'; w.textContent = t.textContent.replace(/\s+$/, '');
+          w.appendChild(star); t.replaceWith(w); }
       else if (t) t.after(star); else tgt.prepend(star);
     }
     (l.tagName === 'FIELDSET' ? [...l.querySelectorAll('input,select,textarea')] : [l.querySelector('input,select,textarea')])
@@ -112,7 +134,8 @@ export function fieldErr(form, name, msg){
   const el = form.querySelector(`[name="${name}"]`); if (!el) return;
   const id = `fe-${form.id}-${name}`; let box = document.getElementById(id);
   if (!msg){ el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); box?.remove(); return; }
-  if (!box){ box = document.createElement('div'); box.id = id; box.className = 'ferr'; box.setAttribute('role', 'alert'); (el.closest('label, fieldset') || el).after(box); }
+  if (!box){ box = document.createElement('div'); box.id = id; box.className = 'ferr'; box.setAttribute('role', 'alert');
+      (el.closest('label, fieldset') || el).after(box); }
   box.textContent = msg; el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', id);
 }
 
@@ -129,6 +152,14 @@ export function onSubmit(form, fn){
 }
 
 /* 把網路或 Supabase 錯誤轉成給使用者看的說明 */
+/* 全域錯誤提示（2026/12/05 程式碼審查 架構-3）：按鈕等事件裡的非同步錯誤如果沒有被各自接住，原本會靜默失敗、使用者看不到任何訊息。
+ * 這裡統一顯示提示並記錄到主控台。各頁開頭呼叫一次（page.js 的 bootPage、login.js）。重複呼叫只會掛一次。 */
+let errHandlerOn = false;
+export function installErrorHandler(){
+  if (errHandlerOn) return; errHandlerOn = true;
+  window.addEventListener('unhandledrejection', e => { console.error('未處理的錯誤', e.reason); toast('操作沒有完成：' + errText(e.reason) + '。請重新整理後再試一次'); });
+}
+
 export function errText(e){
   const m = String((e && (e.message || e.error_description)) || e || '');
   if (/Failed to fetch|NetworkError|network/i.test(m)) return '無法連線到伺服器，請確認網路後再試一次';

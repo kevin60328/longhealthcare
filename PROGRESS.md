@@ -1,7 +1,7 @@
 # 開發進度（PROGRESS）
 
 > 每個階段結束時更新。開新對話時先讀 HANDOFF.md，再讀這份。
-> 最後更新：2026/11/23（階段 9 完成）
+> 最後更新：2026/12/05（程式碼審查 19 項全部修正；照服員畫面移除多語言切換）
 
 ---
 
@@ -42,7 +42,10 @@ npx playwright install chromium
 | `npm run parity:gen` | 用原型 v18 重新產生規則對照資料 `tests/unit/fixtures/parity.json.gz`（只有改了 tests/parity 的變化規則才需要） |
 | `npm run test:unit` | 單元測試 |
 | `npm run test:rls` | RLS 權限測試＋資料庫→規則對照（會暫時改案件資料，**不要兩個人同時跑**） |
-| `npm run test:e2e` | E2E（Playwright） |
+| `npm run test:e2e` | E2E（Playwright）；結果另存 test-results/report.json |
+| `npm run test:summary` | 讀 E2E 結果，分開列出通過、失敗、**重跑才通過（flaky）**、略過，並列出名稱（回報時照這個分開寫） |
+| `npm run test:coverage` | 單元測試覆蓋率（rules、model-build、ui.js）→ coverage/ |
+| `npm run lint` | ESLint 9（目前 0 錯誤） |
 | `npm run visual:compare` | 原型 v18 與新版截圖對照 → `visual-compare/index.html` |
 | `npm run db:clean-tests` | 清除自動測試帳號（e2e-／rls-…@example.com）建立的案件、紀錄與帳號（測試跑完會自動執行） |
 | `npm run functions:sync` | 把共用規則複製到 `supabase/functions/_shared/`（改了 rules/core.js 或 model-build.js 後要執行） |
@@ -237,6 +240,7 @@ Supabase 後台已設定（2026/11/21）：Confirm email 關閉、密碼至少 8
 - 申請確認 Email 的「重新寄送」只記錄嘗試；補件 Email 由 send-mail 模擬寄送。正式郵件服務等使用者決定（待確認事項 3）。
 - OCR 費用算在使用者個人的 Claude Console 帳號（上限 US$10／月）；交件給客戶審查時要留意。
 - 行政用 application.html 會導到 cases.html（HANDOFF 寫「授權行政」也會用這頁，目前沒有原型對應畫面，有需要再確認）。
+- **原型畫面比對「桌機 27-家屬通知」固定失敗（2026/12/05 查明，使用者決定不修改）**：原型 v18 的初始資料與測試案件都不會產生通知，原型的家屬通知頁只有約 15 個字，比對測試要求頁面超過 20 字才截圖，所以一直逾時。卡住的是原型那一側，原型不會載入本系統程式，與本系統無關；回報時和真正的畫面差異分開寫。
 - reference 的 Python 舊測試未移植（Python 未安裝；改寫成 JS 版 Playwright，逐階段移植）。
 
 ## 6. 與 HANDOFF 不同或補充的決定
@@ -249,6 +253,7 @@ Supabase 後台已設定（2026/11/21）：Confirm email 關閉、密碼至少 8
 - get_case_models 會回傳診斷的文字與狀態給行政與家屬（只為了計算摘要卡依據是否變更），diagnoses 表本身仍只有承辦護理能直接讀。
 - 家屬「帳號與通知設定」的 Email 標籤一律顯示「測試環境尚未介接」（原型對 seed 帳號顯示「尚未驗證」、對新註冊帳號顯示「測試環境尚未介接」）。
 
+- **照服員畫面先以中文為主（2026/12/05 使用者決定）**：移除照顧摘要卡的語言切換（原 HANDOFF 10.8 的中文／印尼文／越南文欄位標題）。翻譯對照表仍保留在 rules/card.js 的 LANG（與原型逐字相同、單元測試比對），之後需要時把 care-summary.js 的切換按鈕加回即可（可參考 commit a88d5d5）。摘要卡內容本來就只存中文，資料庫不用改。E2E 改成確認沒有語言按鈕。
 - **多位行政（2026/11/22 使用者決定）**：維持原型的共用工作清單，不加「承辦行政」。所有行政看到同一份待辦與徽章；兩人同時處理同一件事時，由資料庫鎖定與狀態檢查擋下後到的人（之後各階段的寫入 RPC 都要照這個做法）；處理歷程記錄實際操作人。利益衝突案件（selfConflict）由其他行政處理。
 
 ## 7. 待確認事項
@@ -326,9 +331,20 @@ Supabase 後台已設定（2026/11/21）：Confirm email 關閉、密碼至少 8
    - 結果：四種情況都沒有整頁超出；筆電、桌機只剩長句自然換兩行（例：印尼文雙語欄名、診斷確認勾選說明）；手機只剩長按鈕文字換兩行、寬表格在框內滑動。登入頁仍是置中窄卡片（左右留白 640～740px），屬一般登入頁慣例，未改。
    - 測試：單元 1013、RLS 158（1 略過）通過；E2E main 68 通過，5 項失敗為 C-1097（同前）；writes 16 通過、1 項重試後通過。
 
+30. **企業級程式碼審查（2026/12/04）與全部修正（2026/12/05，改版分支 redesign-preview，尚未 commit、尚未上線）**：報告在桌面「程式碼審查報告.docx」（5 個角色、19 項：高 1、中 7、低 11；每項附驗證方式與實際執行次數，修正時的次數直接加進各角色，合計 243 次、動態驗證 87 次）。
+   - 資安：1 文件檢視頁 from 參數反射型 XSS（只接受 case／home＋跳脫，E2E 防再犯，舊程式確認會失敗）；2 netlify.toml 加 CSP 與 Permissions-Policy（E2E 在 5 種角色頁面＋圖片／PDF 預覽確認沒有違規）；3 vitest 升級 5.1.2；4 Edge Function CORS 只回應允許的網址（_shared/server.ts 的 serve()，已部署）；5 測試暫時帳號改隨機密碼。
+   - 架構：1 ui.js 新增自動跳脫的 html`…`／raw()；2 **畫面與資料存取分離**：畫面模組不再直接呼叫 supabase()，全部改用 js/modules/services/*-api.js（tests/unit/layering.test.js 防退回）；**拆長行**：用語法分析在程式碼之間換行、前後語法樹相同，超過 160 字的行 463 → 55（剩下的是一整段超過 120 字的固定文字，保留；tests/unit/line-length.test.js 防退回）；3 全域錯誤提示 installErrorHandler()；4 狀態常數表 rules/status.js（使用者決定只集中成常數表）。
+   - 效能：1 **get_case_models 每件案件的資料被重複組 3 次**（外層排序造成，本機 Docker＋EXPLAIN ANALYZE 查到），migration 000042 加 offset 0；本機 72 組、雲端 81 組輸出前後逐字相同，雲端中位數約 693→107～159ms（使用者決定不在資料庫另寫規則）；2 操作紀錄改估計筆數；3 申請人、照服員不再查帳號表。
+   - QA：1 工作清單測試不受人工測試案件影響；2 補 11 個 RPC 權限測試（tests/rls/more-rpcs.test.js），**因此發現 conflict_note 未登入可呼叫，migration 000041 修正**；3 覆蓋率工具；4 flaky 摘要（test:summary）。另外 E2E 的 supabase-js 登入改用 helpers.js 的 signIn()，登入失敗（例如頻率限制）會直接報明確錯誤，不再顯示成 permission denied。
+   - 審查：未使用變數、重複的小工具集中（famName、isDate、backLink）、正式導入 ESLint。
+   - 已套用到測試專案：migration 000041、000042；Edge Functions（CORS）。
+   - 測試（最後一次完整執行）：ESLint 0 錯誤；單元 1087；RLS 169（1 略過）；E2E 99 通過、0 失敗、0 需重跑（8 略過為本機暫時腳本）；原型畫面比對 58 通過、1 項固定失敗（見第 5 節，與本系統無關）。
+   - 期間查到的不穩定原因：全套同時跑時雲端 statement timeout（效能-1 修正後未再出現）；連續跑 RLS 後 Supabase 登入頻率限制。
+
 ---
 
 ## 8. 下一步：階段 10（全面驗收與部署到測試專案）
+- **等使用者決定（2026/12/05）**：改版分支 redesign-preview 在 a88d5d5 之後的修改（程式碼審查 19 項修正、照服員移除多語言）都還沒 commit，也還沒上線；Netlify 只從 main 部署。
 - 全面驗收：全部測試連續跑、HANDOFF 第 3 節限制逐條檢查、各角色人工走一次主要流程。
 - 處理偶發「載入中／statement timeout」（第 5 節）。
 - 部署靜態網站（主機與網域待使用者決定，待確認事項 6）；正式網址加進 Supabase Redirect URLs。
