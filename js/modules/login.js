@@ -14,12 +14,12 @@
  * - 入口只決定畫面；權限依帳號角色。帳號類型和入口不一致時擋下並說明（工作帳號不能提出入住申請）。
  * - 員工註冊後待審核，家屬註冊後即可使用；註冊不等於提出入住申請。
  * - 忘記密碼依使用者決定做完整流程：由 Supabase Auth 寄出重設信。測試時不實際寄信（自動測試用管理端產生連結）。 */
-import { supabase } from '../api/supabase.js';
+import * as api from './services/login-api.js';
 import { getSession, loadProfile, afterLoginUrl, loginUrl, logout } from '../auth.js';
 import { homeOf } from '../permissions.js';
 import { mountShell } from '../navigation.js';
 import { getOrg } from './services/org.js';
-import { esc, helpLine, fieldErr, onSubmit, decorateRequired, errText, setFlash, showFlash } from '../ui.js';
+import { esc, helpLine, fieldErr, onSubmit, decorateRequired, errText, setFlash, showFlash, installErrorHandler } from '../ui.js';
 import { ROLE_NAME, pwOk, PW_HINT, emailOk, phoneMsg, phoneNorm, portalMismatch } from './rules/account.js';
 
 const params = new URLSearchParams(location.search);
@@ -29,12 +29,13 @@ const next = params.get('next') || '';
 const PORTAL_NAME = { applicant: '一般申請人', staff: '機構工作人員' };
 
 const main = document.getElementById('main');
-let org = null, me = null, session = null, shell = null;
+let org = null, me = null, session = null;
 let recoveryError = '';     // 重設連結無效或過期的原因（handleRecoveryLink 設定）；要在 init() 執行前宣告
 
 /* 同一頁內換畫面時保留 next */
 const link = (p = {}) => loginUrl({ ...p, next });
 
+installErrorHandler();   // 事件裡沒被接住的錯誤也要讓使用者看到（架構-3）
 init();
 
 async function init(){
@@ -44,12 +45,13 @@ async function init(){
     [org, session] = await Promise.all([getOrg(), getSession()]);
     me = session ? await loadProfile(session.user.id) : null;
   } catch (e){
-    shell = mountShell({ orgName: org?.name, page: 'login' });
-    main.innerHTML = `<div class="auth card stack"><h1>無法連線</h1><p>${esc(errText(e))}</p><button type="button" class="btn primary" id="retry">重新載入</button></div>`;
+    mountShell({ orgName: org?.name, page: 'login' });
+    main.innerHTML = `<div class="auth card stack"><h1>無法連線</h1><p>${
+        esc(errText(e))}</p><button type="button" class="btn primary" id="retry">重新載入</button></div>`;
     main.querySelector('#retry').addEventListener('click', () => location.reload());
     return;
   }
-  shell = mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
+  mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
   showFlash();
 
   /* 已經登入的人打開入口、登入、註冊、忘記密碼畫面：直接帶去該去的地方 */
@@ -72,8 +74,10 @@ function viewPortal(){
   main.innerHTML = `<div class="auth stack" id="portal" style="max-width:640px">${head()}${msg}
     <div class="card stack"><h1 style="font-size:1.2em;margin:0">請選擇登入入口</h1>
       <div class="portal-grid">
-        <a class="portal-btn" href="${link({ view: 'login', portal: 'applicant' })}"><span class="t">一般申請人</span><span class="small muted">為自己或家人申請入住、上傳文件、查看申請進度。第一次使用請先註冊。</span></a>
-        <a class="portal-btn" href="${link({ view: 'login', portal: 'staff' })}"><span class="t">機構工作人員</span><span class="small muted">行政／社工、護理人員、照顧服務員、系統管理員。新進人員可申請帳號。</span></a>
+        <a class="portal-btn" href="${
+            link({ view: 'login', portal: 'applicant' })}"><span class="t">一般申請人</span><span class="small muted">為自己或家人申請入住、上傳文件、查看申請進度。第一次使用請先註冊。</span></a>
+        <a class="portal-btn" href="${
+            link({ view: 'login', portal: 'staff' })}"><span class="t">機構工作人員</span><span class="small muted">行政／社工、護理人員、照顧服務員、系統管理員。新進人員可申請帳號。</span></a>
       </div>
       <p class="small muted" style="margin:0">機構工作人員本人或家人要申請入住，請用個人電子郵件另外註冊一般申請人帳號；工作帳號不能提出入住申請。</p>
     </div>${helpLine(org)}</div>`;
@@ -90,8 +94,10 @@ function viewLogin(){
       <label class="f" data-req>密碼<input type="password" name="pw" autocomplete="current-password"></label>
       <div class="err" id="loginErr" role="alert"></div>
       <button type="submit" class="btn primary big">登入</button>
-      <div class="row between small"><a class="link" href="${link({ view: 'forgot', portal })}">忘記密碼</a><a class="link" href="${link({ view: 'register', portal })}">${app ? '註冊一般申請人帳號' : '新進人員帳號申請'}</a></div>
-      ${app ? '<p class="small muted" style="margin:0">註冊後會先進入個人首頁，需要時再提出入住申請。</p>' : '<p class="small muted" style="margin:0">登入後依系統管理員核准的角色進入工作畫面，無法自行選擇角色。</p>'}
+      <div class="row between small"><a class="link" href="${link({ view: 'forgot', portal })}">忘記密碼</a><a class="link" href="${
+          link({ view: 'register', portal })}">${app ? '註冊一般申請人帳號' : '新進人員帳號申請'}</a></div>
+      ${app ? '<p class="small muted" style="margin:0">註冊後會先進入個人首頁，需要時再提出入住申請。</p>' :
+          '<p class="small muted" style="margin:0">登入後依系統管理員核准的角色進入工作畫面，無法自行選擇角色。</p>'}
     </form>
     <a class="btn" href="${link()}">← 返回入口選擇</a>${helpLine(org)}</div>`;
   const form = main.querySelector('#loginForm'), err = main.querySelector('#loginErr');
@@ -99,17 +105,16 @@ function viewLogin(){
     const email = String(d.get('email') || '').trim().toLowerCase(), pw = String(d.get('pw') || '');
     if (!email || !pw){ err.textContent = '請輸入電子郵件和密碼'; return; }
     err.textContent = '';
-    const db = supabase();
-    const { data, error } = await db.auth.signInWithPassword({ email, password: pw });
+    const { data, error } = await api.signIn(email, pw);
     if (error){ err.textContent = signInError(error); return; }
     let profile;
-    try { profile = await loadProfile(data.user.id); } catch (e){ await db.auth.signOut({ scope: 'local' }); err.textContent = '登入失敗：' + errText(e); return; }
-    if (!profile){ await db.auth.signOut({ scope: 'local' }); err.textContent = '帳號資料不完整，無法登入。請聯絡機構。'; return; }
+    try { profile = await loadProfile(data.user.id); } catch (e){ await api.signOutLocal(); err.textContent = '登入失敗：' + errText(e); return; }
+    if (!profile){ await api.signOutLocal(); err.textContent = '帳號資料不完整，無法登入。請聯絡機構。'; return; }
     /* 入口只檢查帳號類型是否一致；不一致就登出，不進入任何畫面 */
     const mis = portalMismatch(portal, profile);
-    if (mis){ await db.auth.signOut({ scope: 'local' }); err.textContent = mis; return; }
+    if (mis){ await api.signOutLocal(); err.textContent = mis; return; }
     /* 最後登入時間：寫入失敗不影響登入 */
-    if (profile.status === '啟用'){ const r = await db.rpc('record_login'); if (r.error) console.warn('最後登入時間沒有記錄', r.error); }
+    if (profile.status === '啟用'){ const r = await api.recordLogin(); if (r.error) console.warn('最後登入時間沒有記錄', r.error); }
     location.replace(afterLoginUrl(profile, next));
   });
 }
@@ -126,11 +131,14 @@ function viewRegister(){
   main.innerHTML = `<div class="auth stack" style="max-width:520px">
     <div><h1>${staff ? '申請機構人員帳號' : '註冊一般申請人帳號'}</h1><p class="lead">${esc(org?.name || '')}　入住前收件系統</p></div>
     <form class="card stack" id="regForm" novalidate>
-      ${staff ? '<p class="small notice info" style="margin:0">註冊後需由系統管理員核准角色才能使用。要為自己或家人申請入住，請改用個人電子郵件註冊「一般申請人」帳號。</p>' : '<p class="small muted" style="margin:0">註冊完成後會進入您的個人首頁。<strong>註冊不等於提出入住申請</strong>，需要時再按「我要申請入住」。</p>'}
+      ${staff ? '<p class="small notice info" style="margin:0">註冊後需由系統管理員核准角色才能使用。要為自己或家人申請入住，請改用個人電子郵件註冊「一般申請人」帳號。</p>' :
+          '<p class="small muted" style="margin:0">註冊完成後會進入您的個人首頁。<strong>註冊不等於提出入住申請</strong>，需要時再按「我要申請入住」。</p>'}
       ${staff ? '<label class="f" data-req>申請的角色<select name="want"><option value="">請選擇</option><option value="staff">行政／社工</option><option value="nurse">護理人員</option><option value="care">照顧服務員</option></select></label>' : ''}
       <label class="f" data-req>姓名<input type="text" name="name" autocomplete="name"></label>
-      <label class="f" data-req>電子郵件<span class="hint">用來登入系統${staff ? '' : '，也是申請確認通知的收件信箱'}</span><input type="email" name="email" autocomplete="email"></label>
-      <label class="f" data-req>手機號碼<span class="hint">${staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}，例：0912-345-678</span><input type="tel" name="phone" autocomplete="tel" placeholder="0912-345-678"></label>
+      <label class="f" data-req>電子郵件<span class="hint">用來登入系統${
+          staff ? '' : '，也是申請確認通知的收件信箱'}</span><input type="email" name="email" autocomplete="email"></label>
+      <label class="f" data-req>手機號碼<span class="hint">${
+          staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}，例：0912-345-678</span><input type="tel" name="phone" autocomplete="tel" placeholder="0912-345-678"></label>
       <label class="f" data-req>密碼<span class="hint">${PW_HINT}</span><input type="password" name="pw" autocomplete="new-password"></label>
       <label class="f" data-req>確認密碼<span class="hint">再輸入一次密碼</span><input type="password" name="pw2" autocomplete="new-password"></label>
       <p class="small muted" style="margin:0">如果系統寄出驗證信，請先到信箱點驗證連結，再回來登入。</p>
@@ -154,7 +162,7 @@ function viewRegister(){
     if (errs.length){ err.textContent = '請修正標示的欄位：' + errs[0] + (errs.length > 1 ? `（共 ${errs.length} 項）` : ''); return; }
     err.textContent = '';
 
-    const { data, error } = await supabase().auth.signUp({
+    const { data, error } = await api.signUp({
       email, password: pw,
       options: {
         data: { name, phone: phoneNorm(phone), want },     // 角色由資料庫決定：員工待審核，家屬直接啟用
@@ -203,7 +211,7 @@ function viewForgot(){
     const email = String(d.get('email') || '').trim().toLowerCase();
     const m = !email ? '請輸入電子郵件' : emailOk(email) ? '' : '電子郵件格式不正確';
     fieldErr(form, 'email', m); if (m){ err.textContent = m; return; }
-    const { error } = await supabase().auth.resetPasswordForEmail(email, {
+    const { error } = await api.sendResetMail(email, {
       redirectTo: new URL('login.html?view=reset', location.href).href
     });
     if (error){
@@ -228,7 +236,7 @@ async function handleRecoveryLink(){
   /* 另一種連結格式（token_hash）：在頁面上驗證。自動測試也走這條，不用真的寄信 */
   const th = params.get('token_hash');
   if (th){
-    const { error } = await supabase().auth.verifyOtp({ token_hash: th, type: 'recovery' });
+    const { error } = await api.verifyRecovery(th);
     if (error) recoveryError = '這個重設連結已經過期或已經用過了。';
     history.replaceState(null, '', location.pathname + '?view=reset');
   }
@@ -242,7 +250,8 @@ function viewReset(){
       <a class="btn primary" href="${link({ view: 'forgot' })}">重新申請</a></div>${helpLine(org)}</div>`;
     return;
   }
-  passwordForm({ title: '設定新密碼', intro: `帳號：${esc(session.user.email)}`, needOld: false, done: () => location.replace(afterLoginUrl({ ...me, must_change_password: false }, '')) });
+  passwordForm({ title: '設定新密碼', intro: `帳號：${
+      esc(session.user.email)}`, needOld: false, done: () => location.replace(afterLoginUrl({ ...me, must_change_password: false }, '')) });
 }
 
 /* ---------- 修改密碼（臨時密碼時強制） ---------- */
@@ -272,25 +281,25 @@ function passwordForm({ title, intro, needOld, cancel, done }){
   const form = main.querySelector('#pwForm'), err = main.querySelector('#pwErr');
   let pwUpdated = false;     // 密碼已更新、只差資料庫紀錄時，重試不用再改一次密碼
   onSubmit(form, async d => {
-    const db = supabase();
     if (!pwUpdated){
       const pw = String(d.get('pw') || ''), pw2 = String(d.get('pw2') || '');
       if (needOld){
         const old = String(d.get('old') || '');
         if (!old){ err.textContent = '請輸入目前的密碼'; return; }
-        const chk = await db.auth.signInWithPassword({ email: session.user.email, password: old });
-        if (chk.error){ err.textContent = chk.error.code === 'invalid_credentials' || /Invalid login/i.test(chk.error.message) ? '目前的密碼不正確' : '無法確認目前的密碼：' + errText(chk.error); return; }
+        const chk = await api.signIn(session.user.email, old);
+        if (chk.error){ err.textContent = chk.error.code === 'invalid_credentials' || /Invalid login/i.test(chk.error.message) ? '目前的密碼不正確' :
+            '無法確認目前的密碼：' + errText(chk.error); return; }
       }
       if (!pwOk(pw)){ err.textContent = '密碼' + PW_HINT; return; }
       if (pw !== pw2){ err.textContent = '兩次輸入的密碼不一樣'; return; }
-      const { error } = await db.auth.updateUser({ password: pw });
+      const { error } = await api.updatePassword(pw);
       if (error){
         err.textContent = error.code === 'same_password' ? '新密碼不能和目前的密碼相同' : '密碼更新失敗：' + errText(error) + '。目前的密碼仍有效，請再試一次。';
         return;
       }
       pwUpdated = true;
     }
-    const r = await db.rpc('password_changed');
+    const r = await api.passwordChanged();
     if (r.error){
       err.textContent = '新密碼已生效，但系統紀錄沒有寫入（' + errText(r.error) + '）。請按「重試」完成。';
       form.querySelector('button[type=submit]').textContent = '重試';
@@ -307,6 +316,7 @@ function viewPending(){
   const st = me.status;
   const txt = st === '待審核' ? `您申請「${ROLE_NAME[me.want] || ''}」的帳號正在等待系統管理員審核，核准後就能使用。`
     : st === '已退回' ? '您的角色申請未通過。如有疑問請聯絡機構。' : '您的帳號已停用。如有疑問請聯絡機構。';
-  main.innerHTML = `<div class="auth stack"><div class="card hero ${st === '待審核' ? 'warn' : 'bad'} stack"><h1>${st === '待審核' ? '帳號審核中' : '無法使用'}</h1><p>${esc(txt)}</p><button type="button" class="btn" id="pendingLogout">登出</button></div>${helpLine(org)}</div>`;
+  main.innerHTML = `<div class="auth stack"><div class="card hero ${st === '待審核' ? 'warn' : 'bad'} stack"><h1>${
+      st === '待審核' ? '帳號審核中' : '無法使用'}</h1><p>${esc(txt)}</p><button type="button" class="btn" id="pendingLogout">登出</button></div>${helpLine(org)}</div>`;
   main.querySelector('#pendingLogout').addEventListener('click', logout);
 }

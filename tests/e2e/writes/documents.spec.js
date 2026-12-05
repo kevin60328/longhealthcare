@@ -5,9 +5,10 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument } from 'pdf-lib';
-import { login, service, env } from '../helpers.js';
+import { readFileSync } from 'node:fs';
+import { login, service, env, signIn } from '../helpers.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const ID_IMG = 'reference/sample_docs/01_身分證影本_張秀英.png', EXAM_IMG = 'reference/sample_docs/08_體檢報告_張秀英.png';
 test.describe.configure({ mode: 'serial' });
 let n = 0;
@@ -17,8 +18,8 @@ async function readyCase(){
   const { error: ue } = await service().auth.admin.createUser({ email, password: PW, email_confirm: true, user_metadata: { name: '文件家屬' + n, phone: '0912000' + String(700 + n), want: 'family' } });
   if (ue) throw ue;
   const fam = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts), staff = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts);
-  await fam.auth.signInWithPassword({ email, password: PW });
-  await staff.auth.signInWithPassword({ email: 'staff@example.com', password: env.SEED_PASSWORD });
+  await signIn(fam, { email, password: PW });
+  await signIn(staff, { email: 'staff@example.com', password: env.SEED_PASSWORD });
   const r = await fam.rpc('create_application', { p_token: 'e2e6-' + Date.now() + n, p_name: '文件住民' + n, p_nid: 'Y8' + String(Date.now() * 10 + n).slice(-8), p_birth: '1939-09-09', p_relation: '女兒', p_hospital: '仁心醫院', p_admit: '2026-12-29' });
   if (r.error) throw r.error;
   const c1 = await staff.rpc('confirm_case', { p_case: r.data.case_id, p_called: true, p_chart: '', p_admit: '2026-12-29' }); if (c1.error) throw c1.error;
@@ -183,4 +184,39 @@ test('體檢報告：家屬填檢查日期 → 行政收件 → 核對日期（�
   await mine.filter({ hasText: '住民身分證明文件' }).getByRole('button', { name: '再次提醒' }).click();
   await expect(page.locator('.toast')).toHaveText('已通知申請人');
   await expect(page.locator('#fuRows tr').filter({ hasText: f.name }).filter({ hasText: '住民身分證明文件' })).toContainText('1 次');
+});
+
+/* 程式碼審查 資安-1（2026/12/04）：文件檢視頁的 from 參數曾被原樣放進版本按鈕的網址，可被注入程式。
+ * 建立兩版文件（第 1 版被護理退回、申請人重傳第 2 版），用惡意 from 打開文件頁：不能出現注入的元素、不能跳出對話框，
+ * 版本按鈕的網址不帶 from；合法的 from=home 仍然保留。 */
+test('文件檢視頁：網址參數不能注入 HTML（防 XSS）', async ({ page }) => {
+  const k = await readyCase(), opts = { auth: { persistSession: false } };
+  const fam = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts), staff = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts), nurse = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts);
+  await signIn(fam, { email: k.email, password: PW });
+  await signIn(staff, { email: 'staff@example.com', password: env.SEED_PASSWORD });
+  await signIn(nurse, { email: 'nurse@example.com', password: env.SEED_PASSWORD });
+  const pid = async m => (await service().from('profiles').select('id').eq('email', m).single()).data.id;
+  const a = await service().from('case_assignments').insert({ case_id: k.caseId, nurse_id: await pid('nurse@example.com'), by: await pid('staff@example.com'), at: new Date().toISOString() }); if (a.error) throw a.error;
+  const d = k.docs.meds;
+  for (const v of [1, 2]){
+    const path = `${k.caseId}/meds/v${v}-${crypto.randomUUID()}.png`;
+    const up = await fam.storage.from('case-files').upload(path, readFileSync(ID_IMG), { contentType: 'image/png' }); if (up.error) throw up.error;
+    const sv = await fam.rpc('submit_version', { p_doc: d, p_path: path, p_file_name: 'meds.png', p_user_date: null }); if (sv.error) throw sv.error;
+    if (v === 1){
+      const r1 = await staff.rpc('staff_receipt', { p_doc: d, p_v: 1, p_how: '必要欄位全部相符', p_detail: {} }); if (r1.error) throw r1.error;
+      const r2 = await nurse.rpc('return_document', { p_doc: d, p_v: 1, p_reason: '文件模糊，看不清楚', p_note: '' }); if (r2.error) throw r2.error;
+    }
+  }
+  let dialog = false; page.on('dialog', x => { dialog = true; x.dismiss(); });
+  await login(page, 'nurse@example.com');
+  await page.goto(`/documents.html?view=doc&item=${d}&from=${encodeURIComponent('x"><img id="xssprobe" src="nope" onerror="alert(1)">')}`);
+  const seg = page.getByRole('group', { name: '文件版本' });
+  await expect(seg.getByRole('link')).toHaveCount(2);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('#xssprobe')).toHaveCount(0);
+  expect(dialog).toBe(false);
+  await expect(seg.getByRole('link').first()).not.toHaveAttribute('href', /from=/);
+  /* 合法的 from 仍然帶著（返回連結與導覽依此決定） */
+  await page.goto(`/documents.html?view=doc&item=${d}&from=home`);
+  await expect(seg.getByRole('link').first()).toHaveAttribute('href', /&from=home$/);
 });

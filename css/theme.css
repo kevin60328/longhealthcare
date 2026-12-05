@@ -189,7 +189,7 @@ details.folder h3{font-size:.86rem;color:var(--muted);margin:12px 0 2px}
 .flist-body{padding:0 16px 8px}
 /* 案件詳情「文件與要求」：文件名稱欄放寬，名稱不要被拆成兩三行；版本欄固定窄寬 */
 #docTable table th:first-child,#docTable table td:first-child{width:24%}
-#docTable table th:nth-child(4),#docTable table td:nth-child(4){width:9.5em}
+#docTable table th:nth-child(4),#docTable table td:nth-child(4){width:12em}
 #docTable table td:last-child{width:5.5em;text-align:right}
 
 /* ===== 申請人案件頁（做法 C，依樣稿） ===== */
@@ -266,3 +266,74 @@ table th[scope="row"]{white-space:nowrap}
   #todoHero,#grpTodo,#grpPend,#grpWait{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
   #todoHero>:not(.todo),#grpTodo>:not(.todo),#grpPend>:not(.todo),#grpWait>:not(.todo){grid-column:1/-1}
 }
+
+/* ===== 全系統品質檢查後的修正（2026/12/04，159 個畫面 × 筆電／桌機／手機／特大字級） ===== */
+/* 1. 元件不可以被內容撐得比外框寬：表格在自己的框內左右捲動，不撐開整頁（手機上內建文件清單整頁多出 68px） */
+.card,.stack>*,.tab-panel,details.card,.grid2>*,.split>*{min-width:0}
+.tbl-wrap{max-width:100%}
+/* 2. 「這頁要做什麼」說明：窄螢幕標題與說明上下排列（手機上確認申請資料整頁多出 9px） */
+.purpose span{min-width:0}
+@media (max-width:640px){ .purpose{flex-direction:column;gap:2px} }
+/* 3. 手機上按鈕文字可以換行（核對頁「文件有問題，退回請申請人補件」比螢幕寬，整頁多出 60px） */
+@media (max-width:640px){ .btn{white-space:normal} td .btn{white-space:nowrap} .rv-actions>.btn{flex:1 1 100%;margin-left:0} }
+/* 4. 手機上清單項目：文字在上、按鈕與狀態在下，不再擠成一窄條（申請人案件頁的習慣卡、照護文件等） */
+@media (max-width:640px){ .todo{flex-wrap:wrap} .todo .t-main{flex:1 1 100%} .req-grid{grid-template-columns:1fr} }
+/* 5. 工作清單資料夾列的「最近更新」日期不折行（特大字級時被擠成兩行） */
+.frow>span:last-child,.frow .small{white-space:nowrap}
+/* 6. 處理歷程的日期、時間、操作角色｜人員不折行；診斷清單的確認者與時間不折行 */
+#timeline td:nth-child(-n+2),#timeline td:nth-child(4){white-space:nowrap}
+#dxRows td:nth-child(5) .small{white-space:nowrap}
+/* 7. 照服員摘要卡切換成印尼文、越南文時，欄位名稱比中文長，名稱欄加寬 */
+main:has(#langNote) .ccard>.cblock{grid-template-columns:15em 1fr}
+@media (max-width:640px){ main:has(#langNote) .ccard>.cblock{grid-template-columns:1fr} }
+/* 8. 申請人的申請紀錄：手機上表格改成一筆一塊（每一格上下排列） */
+@media (max-width:640px){
+  #myCaseRows tr{display:grid;grid-template-columns:1fr;padding:10px 0;border-bottom:1px solid var(--line2)}
+  #myCaseRows td{border:0;padding:2px 0}
+  .card.tbl-wrap:has(#myCaseRows) thead{display:none}
+}
+
+/* ===== 做法 A：表單頁撐滿寬度、欄位並排（2026/12/04，客戶要求「左右盡量不要留白」） =====
+ * 原本 .narrow 最寬 1200px，1920 寬螢幕左右各空 360px。改成跟著螢幕寬；為了每行字不要拉得太長，
+ * 欄位在寬螢幕改成兩欄（特寬三欄），說明卡與表單左右並排。手機、平板維持一欄。 */
+.narrow{max-width:none}
+@media (min-width:1100px){
+  /* 入住申請表：欄位兩欄；申請人、錯誤訊息、送出按鈕佔整列 */
+  #applyForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;align-items:start}
+  #applyForm>div.f,#applyForm>.err,#applyForm>button{grid-column:1/-1}
+  #applyForm>button{justify-self:start}
+  /* 確認申請資料：資料表改成左右兩欄 */
+  #applyPreview tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  #applyPreview tr{display:grid;grid-template-columns:11em minmax(0,1fr)}
+  /* 上傳文件：左邊「為什麼需要／去哪裡拿」說明，右邊上傳表單 */
+  .narrow>.stack:has(>#uploadForm){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense;align-items:start;gap:16px}
+  .narrow>.stack:has(>#uploadForm)>*{grid-column:1/-1;margin:0}
+  .narrow>.stack:has(>#uploadForm)>.card:not(form){grid-column:1}
+  .narrow>.stack:has(>#uploadForm)>#uploadForm{grid-column:2}
+  /* 個人資料同意書：左邊重點說明，右邊簽署表單 */
+  .narrow:has(>#consentForm){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense;align-items:start;column-gap:20px}
+  .narrow:has(>#consentForm)>*{grid-column:1/-1}
+  .narrow:has(>#consentForm)>div.card{grid-column:1}
+  .narrow:has(>#consentForm)>#consentForm{grid-column:2;margin-top:0}
+  /* 緊急聯絡人：主要、第二聯絡人左右並排 */
+  #contactForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;align-items:start}
+  #contactForm>:not(fieldset){grid-column:1/-1}
+  #contactForm>button{justify-self:start}
+  /* 習慣卡：欄位兩欄；標題、說明、按鈕佔整列 */
+  #habitForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;align-items:start}
+  #habitForm>*{grid-column:1/-1}
+  #habitForm>label.f,#habitForm>fieldset{grid-column:auto;margin:0}
+}
+@media (min-width:1500px){
+  #applyForm{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* 9. 可收合的卡片（<details>）：瀏覽器把內容包在一層看不見的框裡，那一層會被寬表格撐開，
+ *    造成手機上整頁多出 68px（機構設定的內建文件清單）。限制那一層不超過卡片寬，表格改在自己的框內捲動。 */
+details.card::details-content{min-width:0;max-width:100%}
+/* 10. 特大字級時，操作紀錄的人員欄（姓名＋角色）不要被擠成一字一行 */
+#logRows td:nth-child(2){white-space:nowrap}
+/* 11. 處理歷程的「事件」欄給最小寬度，不被擠成三行 */
+#timeline td:nth-child(3){min-width:12em}
+/* 12. 手機上工作人員頁面的寬表格（案件文件、處理歷程、操作紀錄、測試資料等）：保留最小寬度，在表格框內左右滑動，
+ *     不要把每欄擠成一兩個字寬。申請人頁面（.narrow）的表格不受影響。 */
+@media (max-width:640px){ main:not(:has(.narrow)) .tbl-wrap>table{min-width:720px} #docTable table{min-width:980px} }

@@ -2,6 +2,8 @@
  * 連的是雲端測試專案；會改密碼或帳號狀態的測試都用暫時帳號（helpers.tempUser），不動 seed 帳號。 */
 import { test, expect } from '@playwright/test';
 import { login, currentTab, tempUser, cleanupUsers, service, autoConfirm, PASSWORD } from './helpers.js';
+/* 改密碼、重設密碼測試用的新密碼：每次隨機（2026/12/05 程式碼審查 資安-5） */
+const NEW_PW1 = 'T-' + crypto.randomUUID(), NEW_PW2 = 'T-' + crypto.randomUUID();
 
 test.afterAll(cleanupUsers);
 
@@ -217,15 +219,15 @@ test('修改密碼：目前的密碼錯誤會擋下；正確才更新，新密�
   await login(page, u.email, { password: u.password });
   await page.getByRole('link', { name: '修改密碼' }).click();
   await page.locator('input[name=old]').fill('wrong-pass-9');
-  await page.locator('input[name=pw]').fill('Changed-2026');
-  await page.locator('input[name=pw2]').fill('Changed-2026');
+  await page.locator('input[name=pw]').fill(NEW_PW1);
+  await page.locator('input[name=pw2]').fill(NEW_PW1);
   await page.getByRole('button', { name: '儲存新密碼' }).click();
   await expect(page.locator('#pwErr')).toHaveText('目前的密碼不正確');
   await page.locator('input[name=old]').fill(u.password);
   await page.getByRole('button', { name: '儲存新密碼' }).click();
   await expect(page).toHaveURL(/dashboard\.html$/);
   await page.getByRole('button', { name: '登出' }).click();
-  await login(page, u.email, { password: 'Changed-2026' });
+  await login(page, u.email, { password: NEW_PW1 });
   await expect(page).toHaveURL(/dashboard\.html$/);
 });
 
@@ -236,12 +238,12 @@ test('忘記密碼：重設連結（管理端產生，不寄信）→ 設定新�
   await page.goto('/login.html?view=reset&token_hash=' + data.properties.hashed_token);
   await expect(page.getByRole('heading', { name: '設定新密碼' })).toBeVisible();
   await expect(page.getByText(u.email)).toBeVisible();
-  await page.locator('input[name=pw]').fill('Reset-pass-2026');
-  await page.locator('input[name=pw2]').fill('Reset-pass-2026');
+  await page.locator('input[name=pw]').fill(NEW_PW2);
+  await page.locator('input[name=pw2]').fill(NEW_PW2);
   await page.getByRole('button', { name: '儲存新密碼' }).click();
   await expect(page).toHaveURL(/dashboard\.html$/);
   await page.getByRole('button', { name: '登出' }).click();
-  await login(page, u.email, { password: 'Reset-pass-2026' });
+  await login(page, u.email, { password: NEW_PW2 });
   await expect(page).toHaveURL(/dashboard\.html$/);
 });
 

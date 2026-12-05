@@ -20,7 +20,7 @@
  * 回傳：{ ok, run, result, reason }（失敗也回 200，reason 說明原因；畫面依此提示人工處理） */
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
-import { adminClient, caller, loadCase, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, loadCase, json, CORS, serve } from '../_shared/server.ts';
 import { fieldDefs } from '../_shared/fields.js';
 
 const MODEL = 'claude-opus-5-5';
@@ -62,7 +62,7 @@ function apiReason(e: unknown){
   return '辨識時發生錯誤，請直接人工輸入。';
 }
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const admin = adminClient();
   let run: { id: string, run: number } | null = null, me: any = null;

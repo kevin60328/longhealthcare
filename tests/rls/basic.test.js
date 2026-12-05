@@ -154,7 +154,7 @@ describe('自行註冊不能取得角色', () => {
   afterAll(async () => { const svc = service(); for (const id of made) await svc.auth.admin.deleteUser(id); });
   const signup = async (want, tag) => {
     const email = `rls-${tag}-${Date.now()}@example.com`;
-    const { data, error } = await service().auth.admin.createUser({ email, password: 'Rls-test-0001', email_confirm: true, user_metadata: { name: 'RLS 測試', phone: '0912-000-000', want } });
+    const { data, error } = await service().auth.admin.createUser({ email, password: 'T-' + crypto.randomUUID(), email_confirm: true, user_metadata: { name: 'RLS 測試', phone: '0912-000-000', want } });
     expect(error).toBeNull(); made.push(data.user.id);
     const { data: p } = await service().from('profiles').select('role,status,want').eq('id', data.user.id).single();
     return p;

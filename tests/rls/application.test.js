@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { as, service, URL, ANON } from './helpers.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const made = [];          // 測試建立的案件 id（結束時結案）
 const users = [];         // 暫時帳號 id（結束時停用）
 

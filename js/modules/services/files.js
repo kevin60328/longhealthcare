@@ -9,7 +9,8 @@
 import { supabase } from '../../api/supabase.js';
 
 const BUCKET = 'case-files';
-const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic', 'image/heif': 'heif', 'application/pdf': 'pdf' };
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic', 'image/heif': 'heif',
+    'application/pdf': 'pdf' };
 export const MAX_SIZE = 20 * 1024 * 1024;
 /* AI 辨識可以讀的格式（Claude 支援的圖片與 PDF） */
 export const OCR_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
@@ -42,7 +43,8 @@ export async function uploadFile(caseId, docKey, nextV, file){
   const f = await shrink(file);
   const path = `${caseId}/${docKey}/v${nextV}-${crypto.randomUUID()}.${EXT[f.type]}`;
   const { error } = await supabase().storage.from(BUCKET).upload(path, f, { contentType: f.type, upsert: false });
-  if (error) throw new Error(/row-level security|not authorized|Unauthorized/i.test(error.message) ? '沒有權限上傳這份文件（資料授權無效、案件已結案或文件不需要上傳）' : '檔案上傳失敗：' + error.message);
+  if (error) throw new Error(/row-level security|not authorized|Unauthorized/i.test(error.message) ? '沒有權限上傳這份文件（資料授權無效、案件已結案或文件不需要上傳）' : '檔案上傳失敗：' +
+      error.message);
   return { path, name: file.name };
 }
 
@@ -81,7 +83,8 @@ export function fileViewHtml(r, alt){
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const open = `<a href="${esc(r.url)}" target="_blank" rel="noopener">在新分頁開啟</a>（連結 10 分鐘內有效）`;
   if (/^image\//.test(r.mime) && !/hei[cf]/.test(r.mime)) return `<img src="${esc(r.url)}" alt="${esc(alt)}">`;
-  if (r.mime === 'application/pdf') return `<iframe class="pdfview" src="${esc(r.url)}" title="${esc(alt)}（PDF）"></iframe><p class="small" style="font-family:var(--font);margin:6px 0 0">PDF 文件：${open}</p>`;
+  if (r.mime === 'application/pdf') return `<iframe class="pdfview" src="${esc(r.url)}" title="${
+      esc(alt)}（PDF）"></iframe><p class="small" style="font-family:var(--font);margin:6px 0 0">PDF 文件：${open}</p>`;
   return `<p style="font-family:var(--font)">檔案（${esc(r.mime || '未知格式')}，瀏覽器無法直接顯示）：${open}</p>`;
 }
 

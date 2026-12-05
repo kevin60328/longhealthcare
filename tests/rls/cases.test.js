@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { as, service, URL, ANON } from './helpers.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const made = [], users = [];
 let seq = 0;
 const newNid = () => 'Y1' + String(Date.now() * 10 + (++seq)).slice(-8);

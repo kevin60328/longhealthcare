@@ -9,7 +9,7 @@
  *   { action: 'seed', nos: ['T-A'] }      恢復起始狀態（刪除後重建；這筆案件上的人工操作都會清除）
  *   { action: 'missing' }                 只建立尚未存在的測試案件
  * 權限：啟用中的系統管理員。 */
-import { adminClient, caller, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, json, CORS, serve } from '../_shared/server.ts';
 import { seedTestCases } from '../_shared/test-cases-core.js';
 import { assembleModel, todayTW } from '../_shared/model-build.js';
 import { createRules } from '../_shared/core.js';
@@ -26,7 +26,7 @@ async function removeFiles(admin: any, ids: string[]){
   }
 }
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = adminClient();

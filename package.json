@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "lint": "eslint .",
     "preview": "vite preview",
     "test:unit": "vitest run tests/unit",
+    "test:coverage": "vitest run tests/unit --coverage",
     "test:e2e": "playwright test",
+    "test:summary": "node scripts/test-summary.mjs",
     "db:start": "npx supabase start",
     "db:reset": "npx supabase db reset",
     "test:rls": "vitest run tests/rls",
@@ -24,9 +27,13 @@
     "functions:secrets": "node scripts/set-function-secrets.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -9,7 +9,7 @@ import { as, service, URL as SB_URL, ANON } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
-const PW = 'Temp-pass-0001';
+const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const PNG = readFileSync(new URL('../../reference/sample_docs/03_出院病歷摘要_張秀英.png', import.meta.url));
 let seq = 0;
 const made = [], users = [];

@@ -19,7 +19,7 @@
  *   { case_id, mode: 'retry', job_id }             寄送失敗或逾時的通知：重試
  *   simulate_failure: true                         只在模擬模式有效：讓這次寄送失敗（測試「寄送失敗 → 重試」用）
  * 權限：啟用中的行政，或這個案件的承辦護理師。回傳 { results: [{ request_id, job_id, ok, reason, closed }] } */
-import { adminClient, caller, json, CORS } from '../_shared/server.ts';
+import { adminClient, caller, json, CORS, serve } from '../_shared/server.ts';
 import { MAIL_EVENT_WORD } from '../_shared/core.js';
 
 const SIMULATED = (Deno.env.get('MAIL_ADAPTER') || 'simulated') === 'simulated';
@@ -69,7 +69,7 @@ async function sendOne(admin: any, reqId: string, by: any, simulateFailure: bool
   return res.ok ? { ...out, ok: true } : { ...out, reason: res.error || '寄送失敗' };
 }
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const admin = adminClient();

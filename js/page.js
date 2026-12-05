@@ -12,11 +12,12 @@ import { mountShell } from './navigation.js';
 import { homeOf } from './permissions.js';
 import { getOrg } from './modules/services/org.js';
 import { badgeCounts } from './modules/services/badges.js';
-import { supabase } from './api/supabase.js';
-import { esc, toast, fieldErr, onSubmit, decorateRequired, errText, showFlash } from './ui.js';
+import { updateMyPhone } from './modules/services/account-api.js';
+import { esc, toast, fieldErr, onSubmit, decorateRequired, errText, showFlash, installErrorHandler } from './ui.js';
 import { phoneValid, phoneMsg } from './modules/rules/account.js';
 
 export async function bootPage(page, render){
+  installErrorHandler();   // 事件裡沒被接住的錯誤也要讓使用者看到（架構-3）
   const params = new URLSearchParams(location.search);
   const view = params.get('view') || '';
   const main = document.getElementById('main');
@@ -34,7 +35,8 @@ export async function bootPage(page, render){
   badgeCounts(me).then(b => shell.setBadges(b)).catch(() => { /* 徽章失敗不影響頁面 */ });
 
   if (denied){
-    main.innerHTML = `<div class="auth card stack"><h1>沒有權限</h1><p>您的帳號（${esc(me.name)}）不能使用這個畫面。</p><a class="btn primary" href="${homeOf(me)}">回到首頁</a></div>`;
+    main.innerHTML = `<div class="auth card stack"><h1>沒有權限</h1><p>您的帳號（${esc(me.name)}）不能使用這個畫面。</p><a class="btn primary" href="${
+        homeOf(me)}">回到首頁</a></div>`;
     return;
   }
 
@@ -51,7 +53,8 @@ export async function bootPage(page, render){
 /* 讀取失敗：清楚說明並提供重試，不顯示成空白或舊資料 */
 function showLoadError(host, e){
   console.error(e);
-  host.innerHTML = `<div class="auth card stack"><h1>無法載入資料</h1><p>${esc(errText(e))}</p><button type="button" class="btn primary" id="retryLoad">重新載入</button></div>`;
+  host.innerHTML = `<div class="auth card stack"><h1>無法載入資料</h1><p>${
+      esc(errText(e))}</p><button type="button" class="btn primary" id="retryLoad">重新載入</button></div>`;
   host.querySelector('#retryLoad').addEventListener('click', () => location.reload());
 }
 
@@ -59,7 +62,8 @@ function showLoadError(host, e){
 function phoneBanner(me){
   const box = document.createElement('div');
   box.className = 'card hero warn stack'; box.id = 'phoneFill'; box.style.marginBottom = '16px';
-  box.innerHTML = `<h2 style="margin:0">請補填手機號碼</h2><p style="margin:0">系統已改為所有帳號都需要手機號碼。您的帳號${me.phone ? `目前的號碼「${esc(me.phone)}」格式不正確` : '還沒有手機號碼'}，請補填；補填前帳號仍可正常使用。</p>
+  box.innerHTML = `<h2 style="margin:0">請補填手機號碼</h2><p style="margin:0">系統已改為所有帳號都需要手機號碼。您的帳號${me.phone ? `目前的號碼「${
+      esc(me.phone)}」格式不正確` : '還沒有手機號碼'}，請補填；補填前帳號仍可正常使用。</p>
     <form class="stack" id="phoneForm" novalidate><label class="f" data-req>手機號碼<span class="hint">例：0912-345-678</span><input type="tel" name="phone" autocomplete="tel" value="${esc(me.phone || '')}"></label><div class="err" id="pfErr" role="alert"></div><div><button type="submit" class="btn primary">儲存手機號碼</button></div></form>`;
   decorateRequired(box);
   const form = box.querySelector('#phoneForm');
@@ -69,7 +73,7 @@ function phoneBanner(me){
     const err = box.querySelector('#pfErr');
     if (m){ err.textContent = m; return; }
     // 確認資料庫寫入成功後才更新畫面
-    const { data, error } = await supabase().rpc('update_my_phone', { p_phone: phone });
+    const { data, error } = await updateMyPhone(phone);
     if (error){ err.textContent = '儲存失敗：' + errText(error) + '。手機號碼沒有變更，請再試一次。'; return; }
     me.phone = data; box.remove(); toast('手機號碼已儲存');
   });

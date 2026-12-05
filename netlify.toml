@@ -28,6 +28,12 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     # 測試環境：不讓搜尋引擎收錄（正式上線時再決定是否拿掉）
     X-Robots-Tag = "noindex, nofollow"
+    # 內容安全政策（2026/12/05 程式碼審查 資安-2）：只允許載入自己網站的程式；資料、檔案、PDF 預覽只連 Supabase；字型只用 Google Fonts。
+    # 萬一畫面組字串時漏了跳脫（例如 12/04 找到的 from 參數），瀏覽器也不會執行被注入的程式，也不能把資料送到其他網站。
+    # style 允許 'unsafe-inline'：畫面有用 style="…" 屬性。改了這行要同步改 tests/e2e/csp.spec.js 的 CSP。
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; frame-src 'self' blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    # 不需要的瀏覽器權限一律關閉（拍照上傳用的是檔案選擇，不需要相機權限）
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
 
 # 打包後的 JS／CSS 檔名含雜湊，可以長期快取；HTML 不快取，部署新版後馬上生效
 [[headers]]

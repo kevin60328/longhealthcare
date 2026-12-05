@@ -10,3 +10,5 @@ test-results/
 playwright-report/
 visual-compare/
 /demo-shots/
+# 覆蓋率報告（npm run test:coverage）
+coverage/
