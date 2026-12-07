@@ -163,5 +163,7 @@ export function installErrorHandler(){
 export function errText(e){
   const m = String((e && (e.message || e.error_description)) || e || '');
   if (/Failed to fetch|NetworkError|network/i.test(m)) return '無法連線到伺服器，請確認網路後再試一次';
+  /* 資料庫的長度上限（migrations/…000043，限制名稱都以 _len 結尾）：不顯示英文的技術訊息 */
+  if (e && e.code === '23514' && /_len"/.test(m)) return '輸入的文字太長，請縮短後再送出';
   return m || '發生未預期的錯誤';
 }

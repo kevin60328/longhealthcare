@@ -1,7 +1,8 @@
 /* Edge Function：admin-users（HANDOFF 8.5：需要 service role 的 Auth Admin API）
  *
  * 目前只有「重設臨時密碼」需要 Auth Admin API（原型 acc-reset）；核准、退回、停用、變更角色、分配權限都是資料庫 RPC（migrations/…000033）。
- * 流程：確認呼叫者是啟用中的管理員 → 產生臨時密碼 → Auth Admin API 更新密碼 → 標示首次登入要改密碼、記操作紀錄。
+ * 流程：確認呼叫者是啟用中的管理員 → 產生臨時密碼 → Auth Admin API 更新密碼 → 標示首次登入要改密碼、記操作紀錄
+ *       → 作廢這個帳號在所有裝置的登入（2026/12/07）。
  * 臨時密碼只回傳給這次呼叫的管理員畫面顯示一次，不寫進資料庫或紀錄。
  *
  * 呼叫：supabase.functions.invoke('admin-users', { body: { action: 'reset', user_id } }) → { ok, password } */
@@ -33,6 +34,10 @@ serve(async req => {
     if (error) return json({ ok: false, reason: '密碼更新失敗：' + error.message });
     const { error: me2 } = await admin.rpc('mark_password_reset', { p_id: id, p_by: me.id });
     if (me2) return json({ ok: false, reason: '密碼已更新，但「首次登入要改密碼」標示失敗：' + me2.message + '。請再重設一次。' });
+    /* 2026/12/07：重設後作廢這個帳號在所有裝置的登入（migrations/…000043），舊裝置下次開頁面就回到登入頁。
+     * 作廢失敗不影響重設結果（臨時密碼已生效），只回報給管理員知道 */
+    const { error: rv } = await admin.rpc('revoke_user_sessions', { p_id: id });
+    if (rv) return json({ ok: true, password, warn: '已重設，但其他裝置的登入沒有作廢：' + rv.message });
     return json({ ok: true, password });
   } catch (e) {
     console.error(e);

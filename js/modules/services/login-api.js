@@ -10,5 +10,7 @@ export const sendResetMail = (email, options) => supabase().auth.resetPasswordFo
 /* 重設密碼信裡的連結：用 token_hash 換成登入狀態 */
 export const verifyRecovery = (tokenHash) => supabase().auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
 export const updatePassword = (password) => supabase().auth.updateUser({ password });
+/* 改密碼後登出這個帳號在其他裝置的登入，只留目前這台（2026/12/07 情境測試：原本改密碼後其他裝置仍可使用） */
+export const signOutOthers = () => supabase().auth.signOut({ scope: 'others' });
 export const recordLogin = () => supabase().rpc('record_login');
 export const passwordChanged = () => supabase().rpc('password_changed');

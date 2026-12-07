@@ -70,12 +70,12 @@ async function applyForm({ main, me, org }){
   <form class="card stack" id="applyForm" novalidate>
     <div class="f"><span>申請人</span><div><strong>${esc(me.name)}</strong>　<span class="small muted">${esc(me.email)}　${
         esc(me.phone || '')}</span></div><span class="hint">申請人是目前登入的帳號</span></div>
-    <label class="f" data-req>預計入住者姓名<input type="text" name="pname" value="${esc(v.pname || '')}"></label>
+    <label class="f" data-req>預計入住者姓名<input type="text" name="pname" maxlength="100" value="${esc(v.pname || '')}"></label>
     <label class="f" data-req>預計入住者身分證字號<span class="hint">英文字母請大寫，例：A223456789</span><input type="text" name="nid" maxlength="10" autocomplete="off" value="${esc(v.nid || '')}"></label>
     <label class="f" data-req>預計入住者出生日期<input type="date" name="birth" max="${today}" value="${esc(v.birth || '')}"></label>
     <label class="f" data-req>申請人與預計入住者的關係<span class="hint">預計入住者本人申請時請選「本人」</span><select name="relation">${RELATIONS.map(r => `<option ${
         (v.relation || '兒子') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    <label class="f">目前住院或就醫的醫院（選填）<span class="hint">可以從清單選，也可以直接輸入</span><input type="text" name="hospital" list="partnerList" value="${
+    <label class="f">目前住院或就醫的醫院（選填）<span class="hint">可以從清單選，也可以直接輸入</span><input type="text" name="hospital" maxlength="100" list="partnerList" value="${
         esc(v.hospital || '')}"><datalist id="partnerList">${(hosp || []).map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></label>
     <label class="f" data-req>預計入住日期<span class="hint">之後還可以和本中心討論調整</span><input type="date" name="admit" min="${today}" value="${esc(v.admit || '')}"></label>
     <div class="err" id="applyErr" role="alert"></div>
@@ -376,7 +376,7 @@ function consentPage({ main, R, c, org }){
       <label class="choice"><input type="checkbox" name="photo"><span><strong>肖像使用</strong><br><span class="small muted">入住後機構活動照片可用於機構內公告與家屬群組，不對外公開</span></span></label>
       <label class="choice"><input type="checkbox" name="emergency"><span><strong>緊急送醫</strong><br><span class="small muted">發生緊急狀況、聯絡不到家屬時，同意機構先行送醫</span></span></label>
     </fieldset>
-    <label class="f" data-req>簽署人真實姓名<span class="hint">請填實際簽署的人（本人、監護人或代理人）的姓名，不是登入密碼</span><input type="text" name="signerName" autocomplete="name"></label>
+    <label class="f" data-req>簽署人真實姓名<span class="hint">請填實際簽署的人（本人、監護人或代理人）的姓名，不是登入密碼</span><input type="text" name="signerName" maxlength="100" autocomplete="name"></label>
     <div class="err" id="consentErr" role="alert"></div>
     <button type="submit" class="btn primary big">確認同意</button>
     <button type="button" class="btn" id="consentNo">我不同意</button>
@@ -408,9 +408,9 @@ function consentPage({ main, R, c, org }){
 function contactsPage({ main, c, M, org }){
   const ct = c.contacts || [];
   const row = (n, x = {}) => `<fieldset><legend>${n === 0 ? '主要聯絡人' : '第二聯絡人（選填）'}</legend>
-    <label class="f"${n === 0 ? ' data-req' : ''}>姓名<input type="text" name="name${n}" value="${esc(x.name)}"></label>
-    <div class="grid2"><label class="f">和住民的關係<input type="text" name="rel${n}" value="${esc(x.rel)}" placeholder="例：兒子"></label>
-    <label class="f"${n === 0 ? ' data-req' : ''}>電話<input type="tel" name="phone${n}" value="${
+    <label class="f"${n === 0 ? ' data-req' : ''}>姓名<input type="text" name="name${n}" maxlength="100" value="${esc(x.name)}"></label>
+    <div class="grid2"><label class="f">和住民的關係<input type="text" name="rel${n}" maxlength="30" value="${esc(x.rel)}" placeholder="例：兒子"></label>
+    <label class="f"${n === 0 ? ' data-req' : ''}>電話<input type="tel" name="phone${n}" maxlength="30" value="${
         esc(x.phone)}" placeholder="0912-345-678"></label></div></fieldset>`;
   main.innerHTML = `<div class="narrow">${back(caseUrl(c), '回到首頁')}
   <h1>緊急聯絡人</h1>${purpose('住民發生緊急狀況時，機構會先打給主要聯絡人，聯絡不到再打給第二聯絡人。')}
@@ -499,7 +499,8 @@ function habitPage(x){
       vals[f.k] = f.type === 'multi' ? d.getAll(f.k).map(String) : String(d.get(f.k) || '').trim();
       if (f.type === 'adl'){ const nk = f.k.replace('adl_', 'adlN_'); vals[nk] = String(d.get(nk) || '').trim(); }
     });
-    const { error } = await api.saveHabitSection({ p_case: c.id, p_sec: sec.k, p_vals: vals });
+    /* 2026/12/07：p_expect＝載入時這一區的最後儲存時間（還沒存過用 -infinity）；別的裝置或分頁已存過，資料庫會擋下，不默默蓋掉 */
+    const { error } = await api.saveHabitSection({ p_case: c.id, p_sec: sec.k, p_vals: vals, p_expect: (secAt && secAt.raw) || '-infinity' });
     if (error){ err.textContent = '儲存失敗：' + errText(error) + '。您填的內容還在畫面上，請再按一次儲存。'; return; }
     dirty = false; invalidateModel();
     setFlash('已儲存草稿「' + sec.title + '」' + (sub ? '' : '（尚未正式提交）'));

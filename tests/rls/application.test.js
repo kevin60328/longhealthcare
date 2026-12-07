@@ -3,7 +3,7 @@
  * 結案的案件沒有待辦，不影響工作清單與徽章。 */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL, ANON } from './helpers.js';
+import { as, service, URL, ANON, futureDate } from './helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const made = [];          // 測試建立的案件 id（結束時結案）
@@ -22,7 +22,7 @@ async function tempFamily(tag){
 let seq = 0;
 const newNid = () => 'Z2' + String(Date.now() * 10 + (++seq)).slice(-8);
 const apply = (db, over = {}) => db.rpc('create_application', { p_token: 'tok-' + Date.now() + '-' + (++seq), p_name: '測試住民', p_nid: newNid(), p_birth: '1940-01-02',
-  p_relation: '兒子', p_hospital: '測試醫院', p_admit: '2026-12-20', ...over });
+  p_relation: '兒子', p_hospital: '測試醫院', p_admit: futureDate(), ...over });
 
 let A, B;
 beforeAll(async () => { A = await tempFamily('a'); B = await tempFamily('b'); });

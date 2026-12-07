@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, futureDate } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
@@ -42,7 +42,7 @@ beforeAll(async () => {
   [staff, nurse, nurse2] = await Promise.all([as('staff@example.com'), as('nurse@example.com'), as('nurse2@example.com')]);
   for (const p of (await service().from('profiles').select('id, email')).data) ID[p.email.split('@')[0]] = p.id;
   fam = await tempFamily();
-  const r = await fam.db.rpc('create_application', { p_token: 'tok7-' + Date.now(), p_name: '評估測試住民', p_nid: 'X2' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '女兒', p_hospital: '', p_admit: '2026-12-30' });
+  const r = await fam.db.rpc('create_application', { p_token: 'tok7-' + Date.now(), p_name: '評估測試住民', p_nid: 'X2' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '女兒', p_hospital: '', p_admit: futureDate() });
   if (r.error) throw r.error;
   C = r.data.case_id; made.push(C);
   let x = await staff.rpc('confirm_case', { p_case: C, p_called: true, p_chart: '', p_admit: '2026-12-30' }); if (x.error) throw x.error;

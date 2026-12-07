@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument } from 'pdf-lib';
-import { login, service, env } from '../helpers.js';
+import { login, service, env, futureDate } from '../helpers.js';
 import { withCsp } from '../csp-lib.js';
 
 const PW = 'T-' + crypto.randomUUID(), IMG = 'reference/sample_docs/01_身分證影本_張秀英.png';
@@ -18,7 +18,7 @@ test('CSP：圖片與 PDF 原始檔預覽沒有被擋下', async ({ page }) => {
   const ok = r => { if (r.error) throw r.error; return r.data; };
   ok(await fam.auth.signInWithPassword({ email, password: PW }));
   ok(await staff.auth.signInWithPassword({ email: 'staff@example.com', password: env.SEED_PASSWORD }));
-  const cid = ok(await fam.rpc('create_application', { p_token: 'csp-' + Date.now(), p_name: 'CSP住民', p_nid: 'Y2' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '兒子', p_hospital: '', p_admit: '2026-12-29' })).case_id;
+  const cid = ok(await fam.rpc('create_application', { p_token: 'csp-' + Date.now(), p_name: 'CSP住民', p_nid: 'Y2' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '兒子', p_hospital: '', p_admit: futureDate() })).case_id;
   ok(await staff.rpc('confirm_case', { p_case: cid, p_called: true, p_chart: '', p_admit: '2026-12-29' }));
   ok(await fam.rpc('sign_consent', { p_case: cid, p_signer: '本人', p_signer_name: 'CSP住民', p_agree: true, p_photo: false, p_emergency: false }));
   const pid = async m => (await service().from('profiles').select('id').eq('email', m).single()).data.id;

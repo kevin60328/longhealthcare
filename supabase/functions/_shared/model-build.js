@@ -100,7 +100,7 @@ export function buildCase(m, accounts){
       toTs(s.submitted_at), by: s.submitted_by || '', legacy: s.legacy || undefined }));
   const sub = subs[subs.length - 1] || null, dr = m.habit_draft;
   /* rev：草稿第幾次修改（家屬看得到草稿時用草稿的次數，否則用最近一次提交的版本） */
-  const secAt = Object.fromEntries((m.habit_sections || []).map(s => [s.sec, { at: toStamp(s.updated_at), by: s.updated_by }]));
+  const secAt = Object.fromEntries((m.habit_sections || []).map(s => [s.sec, { at: toStamp(s.updated_at), raw: s.updated_at, by: s.updated_by }]));
   if (sub || dr) c.habit = { fmt: 2, data: (dr && dr.draft) || (sub ? sub.data : {}), rev: dr ? dr.draft_rev : (sub ? sub.rev : 0), updatedAt:
       toStamp(dr && dr.draft_updated_at), updatedBy: dr && dr.draft_updated_by,
     secAt, sub, subHist: subs.map(s => ({ n: s.n, rev: s.rev, at: s.at, ts: s.ts, by: s.by, legacy: s.legacy })) };

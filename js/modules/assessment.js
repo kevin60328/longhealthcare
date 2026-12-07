@@ -325,7 +325,7 @@ function bindResident(main, R, c){
 
 /* ========== 醫療內容逐欄核對（原型 nurseReview） ========== */
 let S = null;          // 核對狀態（原型 reviewState）：{ id, v, fields, src, aiRun, editSeq, dirty, savedAt, saveError, newerAi }
-let DRAFT = null;      // 資料庫裡這個版本的草稿 { data, updated_at }
+let DRAFT = null;      // 資料庫裡這個版本的草稿 { data, at, updatedAt（資料庫的最後儲存時間，儲存時用來檢查衝突） }
 let AI = null;         // 這個版本最近一次成功的 AI 辨識 { fields, run, at }
 /* 診斷欄位初始化（原型 dxInit／dxNormalize） */
 function dxInit(f, aiVal, run){
@@ -423,7 +423,9 @@ async function saveDraftNow({ main, it }){
   syncInputs(main);
   const seq = st.editSeq || 0, key = reviewKey(st), histLen = Object.fromEntries(st.fields.map(f => [f.k, (f.hist || []).length]));
   const draft = draftFromState(st, DRAFT && DRAFT.data);
-  const { data, error } = await api.saveReviewDraft({ p_doc: it.dbId, p_v: st.v, p_data: draft });
+  /* 2026/12/07：p_expect＝載入或上次儲存時資料庫回傳的時間（還沒有草稿用 -infinity）；
+   * 別的裝置或分頁在這段時間存過草稿，資料庫會擋下並請使用者重新整理，不默默蓋掉（migrations/…000043 第 4b 節） */
+  const { data, error } = await api.saveReviewDraft({ p_doc: it.dbId, p_v: st.v, p_data: draft, p_expect: (DRAFT && DRAFT.updatedAt) || '-infinity' });
   if (error){ st.dirty = true; st.saveError = errText(error); showDraftState(main); return { ok: false, reason: st.saveError }; }
   DRAFT = { data: draft, at: draft.savedAt, updatedAt: data };
   st.fields.forEach(f => { const saved = draft.fields[f.k]; if (!saved) return; const added = saved.hist.slice(histLen[f.k]); if (added.length){
@@ -489,7 +491,7 @@ async function reviewPage(ctx){
     api.reviewDraft(it.dbId, v.v),
     api.ocrRuns(it.dbId, v.v)
   ]);
-  DRAFT = dq.data ? { data: dq.data.data, at: dq.data.data && dq.data.data.savedAt } : null;
+  DRAFT = dq.data ? { data: dq.data.data, at: dq.data.data && dq.data.data.savedAt, updatedAt: dq.data.updated_at } : null;
   const runs = (oq.data || []).filter(r => r.mode === 'review'), ok = runs.filter(r => r.status === '完成').slice(-1)[0];
   AI = ok ? { fields: (ok.result || {}).fields || {}, run: ok.run, at: ok.created_at } : null;
   if (!S || S.id !== it.id || S.v !== v.v) initState(it, v);

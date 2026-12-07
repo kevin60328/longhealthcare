@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, anon, URL as SB_URL, ANON } from './helpers.js';
+import { as, service, anon, URL as SB_URL, ANON, futureDate } from './helpers.js';
 
 const PW = 'T-' + crypto.randomUUID(),   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
   PNG = readFileSync(new URL('../../reference/sample_docs/01_身分證影本_張秀英.png', import.meta.url));
@@ -87,7 +87,7 @@ describe('結案與封存', () => {
   let fam, C1, C2;
   beforeAll(async () => {
     fam = await tempUser('family'); await fam.login();
-    const mk = async n => { const r = await fam.db.rpc('create_application', { p_token: 'tok9-' + Date.now() + n, p_name: '封存測試住民' + n, p_nid: 'X8' + String(Date.now() + n).slice(-8), p_birth: '1940-01-01', p_relation: '女兒', p_hospital: '', p_admit: '2026-12-30' }); if (r.error) throw r.error; return r.data.case_id; };
+    const mk = async n => { const r = await fam.db.rpc('create_application', { p_token: 'tok9-' + Date.now() + n, p_name: '封存測試住民' + n, p_nid: 'X8' + String(Date.now() + n).slice(-8), p_birth: '1940-01-01', p_relation: '女兒', p_hospital: '', p_admit: futureDate() }); if (r.error) throw r.error; return r.data.case_id; };
     [C1, C2] = [await mk(1), await mk(2)];
     for (const id of [C1, C2]){
       await staff.rpc('confirm_case', { p_case: id, p_called: true, p_chart: '', p_admit: '2026-12-30' });

@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, futureDate } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
@@ -27,7 +27,7 @@ async function tempUser(role){
   return { db: c, id: data.user.id, email };
 }
 async function newCase(fam){
-  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok6-' + Date.now() + '-' + (++seq), p_name: '文件測試住民', p_nid: newNid(), p_birth: '1942-03-15', p_relation: '兒子', p_hospital: '仁心醫院', p_admit: '2026-12-30' });
+  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok6-' + Date.now() + '-' + (++seq), p_name: '文件測試住民', p_nid: newNid(), p_birth: '1942-03-15', p_relation: '兒子', p_hospital: '仁心醫院', p_admit: futureDate() });
   if (error) throw error;
   made.push(data.case_id);
   let r = await staff.rpc('confirm_case', { p_case: data.case_id, p_called: true, p_chart: '', p_admit: '2026-12-30' }); if (r.error) throw r.error;
