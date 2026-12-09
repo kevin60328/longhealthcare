@@ -29,6 +29,8 @@ test('管理員核准員工申請 → 開啟案件分配權限 → 重設臨時�
   await page.locator(`#accRows tr[data-acc="${email}"]`).getByRole('button', { name: '重設密碼' }).click();
   await page.getByRole('button', { name: '產生臨時密碼' }).click();
   const tmp = (await page.locator('#tmpPw').innerText()).trim();
+  /* 2026/12/07：重設同時作廢對方各裝置的登入（migrations/…000043），畫面要告知管理員 */
+  await expect(page.getByRole('dialog')).toContainText('對方原本在各裝置的登入已同時作廢');
   expect(tmp).toMatch(/^Tmp[a-z]{6}\d{2}$/);
   await page.getByRole('button', { name: '完成' }).click();
 

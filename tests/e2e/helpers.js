@@ -78,3 +78,7 @@ export async function signIn(client, creds){
   const { error } = await client.auth.signInWithPassword(creds);
   if (error) throw new Error(`測試帳號 ${creds.email} 登入失敗：${error.message}`);
 }
+
+/* 今天之後 N 天的日期（YYYY-MM-DD，台灣時間）。2026/12/07 起入住申請的預計入住日不能早於今天（migrations/…000043），
+ * 建立申請時不能再寫死日期，否則過了那天測試就會失敗 */
+export const futureDate = (days = 30) => new Date(Date.now() + 8 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);

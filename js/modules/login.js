@@ -45,13 +45,19 @@ async function init(){
     [org, session] = await Promise.all([getOrg(), getSession()]);
     me = session ? await loadProfile(session.user.id) : null;
   } catch (e){
+    /* 瀏覽器裡留著已作廢的登入（資料 API 回 PT401，migrations/…000044）：清掉這台的登入資料，以未登入狀態重新開啟並說明原因。
+     * 已經帶 msg=revoked 還是失敗就不再重開，避免重複導頁 */
+    if (e && e.code === 'PT401' && params.get('msg') !== 'revoked'){
+      await api.signOutLocal().catch(() => {});
+      return location.replace(loginUrl({ msg: 'revoked', next }));
+    }
     mountShell({ orgName: org?.name, page: 'login' });
     main.innerHTML = `<div class="auth card stack"><h1>無法連線</h1><p>${
         esc(errText(e))}</p><button type="button" class="btn primary" id="retry">重新載入</button></div>`;
     main.querySelector('#retry').addEventListener('click', () => location.reload());
     return;
   }
-  mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
+  const shell = mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
   showFlash();
 
   /* 已經登入的人打開入口、登入、註冊、忘記密碼畫面：直接帶去該去的地方 */
@@ -64,13 +70,16 @@ async function init(){
   if (render && (view !== 'login' || portal)) render(); else viewPortal();
   decorateRequired(main);
   const h = main.querySelector('h1, h2'); if (h){ h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  /* 修改密碼畫面有功能選單：頁首的「目前位置」顯示這個畫面的標題（js/navigation.js） */
+  if (h) shell.update({ here: h.textContent });
 }
 
 const head = sub => `<div class="portal-head"><p class="org">${esc(org?.name || '')}</p><p class="sub">入住前收件系統${sub ? '｜' + esc(sub) : ''}</p></div>`;
 
 /* ---------- 入口選擇 ---------- */
 function viewPortal(){
-  const msg = params.get('msg') === 'noprofile' ? '<div class="notice bad small">帳號資料不完整，無法登入。請聯絡機構。</div>' : '';
+  const msg = params.get('msg') === 'noprofile' ? '<div class="notice bad small">帳號資料不完整，無法登入。請聯絡機構。</div>'
+    : params.get('msg') === 'revoked' ? '<div class="notice small">這台裝置的登入已失效（可能在其他裝置修改了密碼，或管理員重設了密碼），請重新登入。</div>' : '';
   main.innerHTML = `<div class="auth stack" id="portal" style="max-width:640px">${head()}${msg}
     <div class="card stack"><h1 style="font-size:1.2em;margin:0">請選擇登入入口</h1>
       <div class="portal-grid">
@@ -134,11 +143,11 @@ function viewRegister(){
       ${staff ? '<p class="small notice info" style="margin:0">註冊後需由系統管理員核准角色才能使用。要為自己或家人申請入住，請改用個人電子郵件註冊「一般申請人」帳號。</p>' :
           '<p class="small muted" style="margin:0">註冊完成後會進入您的個人首頁。<strong>註冊不等於提出入住申請</strong>，需要時再按「我要申請入住」。</p>'}
       ${staff ? '<label class="f" data-req>申請的角色<select name="want"><option value="">請選擇</option><option value="staff">行政／社工</option><option value="nurse">護理人員</option><option value="care">照顧服務員</option></select></label>' : ''}
-      <label class="f" data-req>姓名<input type="text" name="name" autocomplete="name"></label>
+      <label class="f" data-req>姓名<input type="text" name="name" maxlength="100" autocomplete="name"></label>
       <label class="f" data-req>電子郵件<span class="hint">用來登入系統${
           staff ? '' : '，也是申請確認通知的收件信箱'}</span><input type="email" name="email" autocomplete="email"></label>
       <label class="f" data-req>手機號碼<span class="hint">${
-          staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}，例：0912-345-678</span><input type="tel" name="phone" autocomplete="tel" placeholder="0912-345-678"></label>
+          staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}，例：0912-345-678</span><input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="0912-345-678"></label>
       <label class="f" data-req>密碼<span class="hint">${PW_HINT}</span><input type="password" name="pw" autocomplete="new-password"></label>
       <label class="f" data-req>確認密碼<span class="hint">再輸入一次密碼</span><input type="password" name="pw2" autocomplete="new-password"></label>
       <p class="small muted" style="margin:0">如果系統寄出驗證信，請先到信箱點驗證連結，再回來登入。</p>
@@ -298,6 +307,8 @@ function passwordForm({ title, intro, needOld, cancel, done }){
         return;
       }
       pwUpdated = true;
+      /* 新密碼生效後登出其他裝置（只留這台；2026/12/07 情境測試）。失敗不影響改密碼，其他裝置最晚在登入過期時失效 */
+      await api.signOutOthers().catch(() => {});
     }
     const r = await api.passwordChanged();
     if (r.error){

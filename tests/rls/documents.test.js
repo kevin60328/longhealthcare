@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, futureDate } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
@@ -27,7 +27,7 @@ async function tempUser(role){
   return { db: c, id: data.user.id, email };
 }
 async function newCase(fam){
-  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok6-' + Date.now() + '-' + (++seq), p_name: '文件測試住民', p_nid: newNid(), p_birth: '1942-03-15', p_relation: '兒子', p_hospital: '仁心醫院', p_admit: '2026-12-30' });
+  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok6-' + Date.now() + '-' + (++seq), p_name: '文件測試住民', p_nid: newNid(), p_birth: '1942-03-15', p_relation: '兒子', p_hospital: '仁心醫院', p_admit: futureDate() });
   if (error) throw error;
   made.push(data.case_id);
   let r = await staff.rpc('confirm_case', { p_case: data.case_id, p_called: true, p_chart: '', p_admit: '2026-12-30' }); if (r.error) throw r.error;
@@ -111,6 +111,13 @@ describe('上傳新版本（submit_version）與 Storage 權限', () => {
     await staff.rpc('open_document_file', { p_doc: D.exam, p_v: 1 });
     expect((await logs(A)).filter(x => x.startsWith('行政查看醫療文件：入住前健康檢查報告（第 1 版'))).toHaveLength(1);
     expect((await nurse2.rpc('open_document_file', { p_doc: D.exam, p_v: 1 })).error?.message).toMatch(/沒有權限/);
+    /* 申請人「查看檔案」（2026/12/09）：自己案件的檔案可以開，別的家屬不行；申請人查看不算行政查看醫療文件，不記錄 */
+    const f = await fam.db.rpc('open_document_file', { p_doc: D.exam, p_v: 1 });
+    expect(f.error).toBeNull(); expect(f.data.path).toBe(examPath);
+    expect((await fam.db.storage.from('case-files').createSignedUrl(examPath, 60)).error).toBeNull();
+    expect((await fam2.db.rpc('open_document_file', { p_doc: D.exam, p_v: 1 })).error?.message).toMatch(/沒有權限/);
+    expect((await fam2.db.storage.from('case-files').createSignedUrl(examPath, 60)).error).not.toBeNull();
+    expect((await logs(A)).filter(x => x.startsWith('行政查看醫療文件'))).toHaveLength(1);
   });
 });
 

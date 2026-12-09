@@ -39,12 +39,30 @@ export async function loadProfile(userId){
   return data;
 }
 
-/* 頁面守門：未登入導回登入頁；帳號未啟用導到審核中畫面；臨時密碼導到改密碼；沒有權限回傳 denied。
+/* 向伺服器確認這次登入還有效（2026/12/07 情境測試）：
+ * 在其他裝置改了密碼、或管理員重設臨時密碼時，這台裝置的登入會被作廢；瀏覽器裡的登入資料不會自己知道，要問伺服器。
+ * （資料 API 與檔案本身也會擋下作廢的登入，見 migrations/…000044；這裡是讓畫面直接回到登入頁並說明原因。）
+ * getUser 會問伺服器，作廢的登入回 401／403 → 回傳 false。網路錯誤等其他情況回傳 true（交給後面讀資料時的錯誤處理，不因斷線就登出）。 */
+async function sessionAlive(){
+  const { error } = await supabase().auth.getUser();
+  if (!error) return true;
+  return !(error.status === 401 || error.status === 403 || /session_not_found|user_not_found|bad_jwt/.test(error.code || ''));
+}
+
+/* 頁面守門：未登入導回登入頁；登入已作廢導回登入頁並說明；帳號未啟用導到審核中畫面；臨時密碼導到改密碼；沒有權限回傳 denied。
  * 回傳 { me, denied } 或 null（已經導頁，呼叫端不用再畫）。 */
 export async function guardPage(page, view){
   const session = await getSession();
   if (!session){ location.replace(loginUrl({ next: hereForNext() })); return null; }
-  const me = await loadProfile(session.user.id);
+  /* 和讀帳號資料同時進行，不增加等待時間 */
+  /* 登入已作廢時，資料 API 會回 401（PT401，migrations/…000044），讀帳號資料會失敗；先看是不是作廢，再處理其他讀取錯誤 */
+  const [pr, alive] = await Promise.all([loadProfile(session.user.id).then(me => ({ me }), e => ({ e })), sessionAlive()]);
+  if (!alive || pr.e?.code === 'PT401'){
+    await supabase().auth.signOut({ scope: 'local' }).catch(() => {});
+    location.replace(loginUrl({ msg: 'revoked', next: hereForNext() })); return null;
+  }
+  if (pr.e) throw pr.e;               // 其他讀取錯誤（例如斷線）：交給 page.js 顯示「無法載入資料」與重試
+  const me = pr.me;
   if (!me){ await supabase().auth.signOut({ scope: 'local' }); location.replace(loginUrl({ msg: 'noprofile' })); return null; }
   if (me.status !== '啟用'){ location.replace(loginUrl({ view: 'pending' })); return null; }
   if (me.must_change_password){ location.replace(loginUrl({ view: 'password' })); return null; }

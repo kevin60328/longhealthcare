@@ -37,6 +37,7 @@ export async function bootPage(page, render){
   if (denied){
     main.innerHTML = `<div class="auth card stack"><h1>沒有權限</h1><p>您的帳號（${esc(me.name)}）不能使用這個畫面。</p><a class="btn primary" href="${
         homeOf(me)}">回到首頁</a></div>`;
+    setHere(shell, main);
     return;
   }
 
@@ -48,6 +49,21 @@ export async function bootPage(page, render){
     await render({ main: content, me, view, params, shell, org });
     decorateRequired(content);
   } catch (e){ showLoadError(content, e); }
+  setHere(shell, content);
+  /* 有些畫面操作後在同一頁重畫（例如送出後換成結果畫面）：標題變了，目前位置跟著換 */
+  new MutationObserver(() => setHere(shell, content)).observe(content, { childList: true, subtree: true, characterData: true });
+}
+
+/* 頁首的「目前位置」用這一頁的標題（寬螢幕的機構人員才看得到；見 navigation.js 開頭說明）。
+ * 標題在 .auth 卡片裡（沒有權限、無法載入資料）：不是分頁的內容，只顯示標題，不加分頁名稱。
+ * 標題沒變就不重畫頁首（內容區每次變動都會呼叫這裡；一頁只有一個頁首，記一份就夠） */
+let hereKey = null;
+function setHere(shell, host){
+  const h = host.querySelector('h1'); if (!h) return;
+  const alone = !!h.closest('.auth'), key = (alone ? '1' : '0') + h.textContent;
+  if (key === hereKey) return;
+  hereKey = key;
+  shell.update({ here: h.textContent, hereAlone: alone });
 }
 
 /* 讀取失敗：清楚說明並提供重試，不顯示成空白或舊資料 */

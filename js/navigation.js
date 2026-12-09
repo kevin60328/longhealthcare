@@ -1,5 +1,9 @@
 /* 八頁共用的頁首與頁尾（HANDOFF 6.3）：機構名、使用者姓名與角色、字級切換、修改密碼、登出、角色分頁與徽章。
  *
+ * 頁首左邊（2026/12/09 使用者決定）：機構人員在寬螢幕（1200 以上）有左側選單，選單最上方已經有機構名稱，
+ * 所以頁首改成顯示「目前位置」（例如「工作清單／文件核對」），不重複機構名稱；螢幕較窄時沒有左側選單，頁首照舊顯示機構名稱。
+ * 兩段都放進畫面，由 css/theme.css 依寬度決定顯示哪一段（與左側選單出現的條件相同，不用 JavaScript 量寬度）。
+ *
  * 分頁選取規則：
  * - 同一時間只有一個分頁是選取狀態（aria-current="page"，藍色底線只由它決定）。
  * - 由目前的頁面與 view 決定；詳細頁歸到所屬分頁；不屬於任何分頁的畫面歸第一個分頁。
@@ -77,13 +81,29 @@ let fontSize = typeof document === 'undefined' ? 'm' : applyFont(readFont());
 let fsOpen = false;
 
 /* ---------- 頁首 ---------- */
-function topBar({ orgName, me, page, view, from, badges }){
+/* 目前位置：所在分頁名稱＋頁面標題。申請人沒有左側選單，不需要。
+ * - 標題已經包含分頁名稱（例如「我的工作清單」）：只顯示分頁名稱，不重複
+ * - 不屬於任何分頁的畫面只顯示畫面標題：修改密碼（login.html）、沒有權限與無法載入資料（alone，見 js/page.js setHere） */
+export function hereText(me, page, current, here, alone = false){
+  if (!me || me.role === 'family') return null;
+  const tab = (navTabs(me).find(t => t[0] === current) || [])[1] || '';
+  const title = String(here || '').replace(/\s+/g, ' ').trim();
+  if (page === 'login' || alone) return title ? { tab: title, title: '' } : null;
+  return tab ? { tab, title: title && !title.includes(tab) ? title : '' } : null;
+}
+/* 「分頁名稱／頁面標題」；分隔的斜線是裝飾，螢幕閱讀器不念 */
+const hereHtml = hw => !hw ? '' : `<span class="brand-here"><span class="here-tab">${esc(hw.tab)}</span>${
+    hw.title ? `<span class="here-sep" aria-hidden="true">／</span><span class="here-page">${esc(hw.title)}</span>` : ''}</span>`;
+
+function topBar({ orgName, me, page, view, from, badges, here, hereAlone }){
   const cur = FS.find(x => x[0] === fontSize)[1];
   const active = me && me.status === '啟用';
   /* login.html 只有「修改密碼」畫面顯示分頁（與原型相同）；其他登入畫面沒有 */
   const showNav = active && !me.must_change_password && (page !== 'login' || view === 'password');
   const current = showNav ? navCurrent(me, page, view, from) : null;
-  return `<div class="top-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>${esc(orgName)}</div>
+  const hw = showNav ? hereText(me, page, current, here, hereAlone) : null;
+  return `<div class="top-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-org">${
+      esc(orgName)}</span>${hereHtml(hw)}</div>
     ${active ? `<span class="who"><strong>${esc(me.name)}</strong>　${esc(ROLE_NAME[me.role] || '')}</span>` : ''}
     <span class="fs-wrap"><button type="button" class="btn-ghost" data-act="fs-menu" aria-haspopup="true" aria-expanded="${
         fsOpen}" aria-label="字級設定，目前：${cur}"><span class="fs-ico" aria-hidden="true">A<small>A</small></span>字級設定</button>${
@@ -99,9 +119,9 @@ function topBar({ orgName, me, page, view, from, badges }){
 }
 
 /* 畫出頁首與頁尾；回傳 { main, setBadges }。
- * opts：orgName、me（未登入為 null）、page、view、from、onLogout */
+ * opts：orgName、me（未登入為 null）、page、view、from、onLogout；here（頁面標題）、hereAlone（不屬於分頁的畫面），畫完內容後用 update() 設定 */
 export function mountShell(opts = {}){
-  const state = { orgName: CONFIG.orgNameFallback, me: null, page: '', view: '', from: '', badges: {}, ...opts };
+  const state = { orgName: CONFIG.orgNameFallback, me: null, page: '', view: '', from: '', badges: {}, here: '', hereAlone: false, ...opts };
   const top = document.getElementById('top');
   /* 改版預覽（css/theme.css）：機構人員的功能選單排在左側；申請人維持上方分頁。只加標記，不改畫面內容 */
   const draw = () => { top.innerHTML = topBar(state); document.body.classList.toggle('side-nav', !!(state.me && state.me.role !== 'family' &&

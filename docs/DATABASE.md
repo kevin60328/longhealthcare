@@ -102,6 +102,10 @@
 - Email 工作同時指向案件與補件，或兩者都沒有
 - 修改或刪除操作紀錄（連 service role 也不行；例外只有 `purge_test_data` 執行期間、只限自動測試帳號的紀錄，以及 `reset_test_cases` 執行期間、只限測試環境的 T-A～T-D）
 - **跨案件的矛盾資料**（000010）：代理權證明、診斷來源文件、沿用的文件檔案，都必須屬於同一個案件（前兩者用「文件＋案件」複合外鍵，第三個用觸發器）
+- **文字太長**（000043、000044，2026/12/07）：使用者可輸入的文字欄位都有長度上限（CHECK，名稱以 `_len` 結尾，畫面顯示「輸入的文字太長」）：姓名 100、電話 30、說明／原因 2000、習慣卡 3 萬、核對草稿 30 萬、照顧卡 10 萬字等；`tests/rls/input-guard.test.js`
+- **預計入住日早於今天**（000043，只限家屬送出申請；行政修改不限制）
+- **兩台裝置同時改同一份草稿**（000043）：`save_habit_section`、`save_review_draft` 帶 `p_expect`（畫面載入時的最後儲存時間），不符就擋下，不默默蓋掉
+- **已作廢的登入**（000044，2026/12/07 第二輪程式碼審查）：改密碼登出其他裝置、管理員重設臨時密碼、按登出之後，那個登入的存取權杖不能再呼叫資料 API（PostgREST pre-request `check_session`，回 401／`PT401`）也不能讀寫檔案（Storage policy 加 `session_ok()`）。判斷方式：JWT 的 `session_id` 還在 `auth.sessions`。匿名與 service role 不檢查
 
 ## 5. 寫入方式（RPC，一個交易內完成）
 
@@ -156,7 +160,7 @@
 
 ## 8. 檔案（Storage）
 
-私有 bucket `case-files`，路徑 `<案件 id>/<文件 key>/v<版本>-<隨機 id>.<副檔名>`。讀取與上傳的 policy 用 `can_read_file`、`can_upload_file`，判斷方式與資料表相同；不開放修改與刪除。
+私有 bucket `case-files`，路徑 `<案件 id>/<文件 key>/v<版本>-<隨機 id>.<副檔名>`。讀取與上傳的 policy 用 `can_read_file`、`can_upload_file`，判斷方式與資料表相同，另外要求登入沒有被作廢（`session_ok()`，000044）；不開放修改與刪除。
 行政讀取醫療類（B、C、D 類）檔案前必須先經過 `open_document_file`（寫 `document_views` 與操作紀錄），否則 Storage 拒絕。
 測試資料清除時由 `scripts/clean-test-data.mjs` 用 Storage API 刪除測試案件的檔案。
 封存（階段 9）由 Edge Function `admin-archive` 以 Storage API 刪除案件的原始檔案（每批 100 個），資料庫只保留版本紀錄並標示 `file_removed`；恢復測試案件 T-A～T-D 時，`admin-testdata` 與 `seed-test-cases.mjs` 會刪除舊案件上傳過的檔案。

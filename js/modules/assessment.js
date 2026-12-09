@@ -169,6 +169,14 @@ function residentPage({ main, R, c }){
   const facts = [['主要診斷', 'dx'], ['管路', 'tube'], ['管路照護', 'tubeCare'], ['傷口', 'wound'], ['傷口照護', 'woundCare'], ['吞嚥與飲食', 'swallow'], ['藥物過敏',
       'allergy'], ['用藥', 'meds']].map(([k, f]) => [k, f === 'dx' ? R.dxText(c) : R.confirmedField(c, f)]).concat([['DNR', dnrText(c)]]).filter(([k,
       v], n) => n < 2 || v || ['藥物過敏', 'DNR', '用藥', '傷口'].includes(k));
+  const factRows = `<table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${
+      k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table>`;
+  /* 2026/12/09 使用者決定（同事回饋：判斷照護文件需求時要切回「總覽」才看得到管路等醫療資訊）：
+   * 「診斷與照護需求」分頁最上方放「已確認的醫療資料｜照護文件需求確認」左右並排（醫療資料與總覽同一份，只是多顯示一次），
+   * 診斷清單移到下面（診斷筆數多時，原本要捲很久才看到需求確認）。沒有需要判斷的文件時不顯示 */
+  const needHtml = nurseNeedCard(R, c);
+  const needBlock = needHtml ? `<div class="need-grid"><div class="card" id="needMed"><h2>已確認的醫療資料</h2><p class="small muted">與「總覽」相同，方便判斷時對照。</p>${
+      factRows}</div>${needHtml}</div>` : '';
   const nvis = R.caseItems(c.id).filter(i => R.nurseCanSee(i) && R.tracked(i)), ndone = nvis.filter(i => R.isDone(i, c)).length;
   const reqs = R.caseItems(c.id).filter(i => R.nurseCanSee(i) && R.openFormalReq(i, c));
   const a = c.assessment, hl = R.habitLines(c), hs = R.habitStatus(c), rows = CARD_B.filter(([k]) => hl[k]);
@@ -202,15 +210,14 @@ function residentPage({ main, R, c }){
   ${/* 改版（2026/12 做法 C）：原本左右兩欄、右欄太窄（照護需求、文件表格被擠成一行幾個字）。
      改成：上方兩欄放較短的資料（已確認的資料｜緊急聯絡人、照顧摘要卡），下方診斷、照護需求、文件、習慣卡都用整行寬度依序排列。內容與 id 不變 */''}
   <div class="grid2" style="margin-bottom:14px">
-    <div class="card" id="sec-med"><h2>已確認的資料</h2><table><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${
-        k}</th><td style="white-space:pre-line">${esc(v || '待確認')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card" id="sec-med"><h2>已確認的資料</h2>${factRows}</div>
     <div class="stack"><div class="card"><h2>緊急聯絡人</h2>${(c.contacts || []).map((x, n) => `<p style="margin:4px 0">${n ? '第二' : '主要'}：${
         esc(x.name)}（${esc(x.rel)}）<span class="mono">${
         esc(x.phone)}</span></p>`).join('') || '<p class="muted">申請人尚未填寫</p>'}<p class="small muted">緊急送醫同意：${
         c.consent && c.consent.emergency ? '已同意' : '未同意'}</p></div>
     ${cardBox}</div>
   </div>` },
-  { id: 'care', label: '診斷與照護需求', badge: needN || '', html: `<div class="stack">${dxCard(R, c)}${nurseNeedCard(R, c)}</div>` },
+  { id: 'care', label: '診斷與照護需求', badge: needN || '', html: `<div class="stack">${needBlock}${dxCard(R, c)}</div>` },
   { id: 'docs', label: '文件', html: `<div class="card" id="sec-docs"><h2>健康檢查、醫療與照護文件</h2><div class="tbl-wrap"><table><tbody>${
       Object.keys(CATS).map(k => { const its = R.caseItems(c.id).filter(i => R.catOf(i) === k && R.nurseCanSee(i) && !R.notApplicable(i));
       return its.length ? `<tr class="cat"><th colspan="3">${k}. ${esc(CATS[k])}</th></tr>` + its.map(i => `<tr><td>${esc(i.name)}<br>${
@@ -325,7 +332,7 @@ function bindResident(main, R, c){
 
 /* ========== 醫療內容逐欄核對（原型 nurseReview） ========== */
 let S = null;          // 核對狀態（原型 reviewState）：{ id, v, fields, src, aiRun, editSeq, dirty, savedAt, saveError, newerAi }
-let DRAFT = null;      // 資料庫裡這個版本的草稿 { data, updated_at }
+let DRAFT = null;      // 資料庫裡這個版本的草稿 { data, at, updatedAt（資料庫的最後儲存時間，儲存時用來檢查衝突） }
 let AI = null;         // 這個版本最近一次成功的 AI 辨識 { fields, run, at }
 /* 診斷欄位初始化（原型 dxInit／dxNormalize） */
 function dxInit(f, aiVal, run){
@@ -423,7 +430,9 @@ async function saveDraftNow({ main, it }){
   syncInputs(main);
   const seq = st.editSeq || 0, key = reviewKey(st), histLen = Object.fromEntries(st.fields.map(f => [f.k, (f.hist || []).length]));
   const draft = draftFromState(st, DRAFT && DRAFT.data);
-  const { data, error } = await api.saveReviewDraft({ p_doc: it.dbId, p_v: st.v, p_data: draft });
+  /* 2026/12/07：p_expect＝載入或上次儲存時資料庫回傳的時間（還沒有草稿用 -infinity）；
+   * 別的裝置或分頁在這段時間存過草稿，資料庫會擋下並請使用者重新整理，不默默蓋掉（migrations/…000043 第 4b 節） */
+  const { data, error } = await api.saveReviewDraft({ p_doc: it.dbId, p_v: st.v, p_data: draft, p_expect: (DRAFT && DRAFT.updatedAt) || '-infinity' });
   if (error){ st.dirty = true; st.saveError = errText(error); showDraftState(main); return { ok: false, reason: st.saveError }; }
   DRAFT = { data: draft, at: draft.savedAt, updatedAt: data };
   st.fields.forEach(f => { const saved = draft.fields[f.k]; if (!saved) return; const added = saved.hist.slice(histLen[f.k]); if (added.length){
@@ -489,7 +498,7 @@ async function reviewPage(ctx){
     api.reviewDraft(it.dbId, v.v),
     api.ocrRuns(it.dbId, v.v)
   ]);
-  DRAFT = dq.data ? { data: dq.data.data, at: dq.data.data && dq.data.data.savedAt } : null;
+  DRAFT = dq.data ? { data: dq.data.data, at: dq.data.data && dq.data.data.savedAt, updatedAt: dq.data.updated_at } : null;
   const runs = (oq.data || []).filter(r => r.mode === 'review'), ok = runs.filter(r => r.status === '完成').slice(-1)[0];
   AI = ok ? { fields: (ok.result || {}).fields || {}, run: ok.run, at: ok.created_at } : null;
   if (!S || S.id !== it.id || S.v !== v.v) initState(it, v);

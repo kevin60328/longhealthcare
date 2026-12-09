@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
-import { login, service, env, signIn } from '../helpers.js';
+import { login, service, env, signIn, futureDate } from '../helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const ID_IMG = 'reference/sample_docs/01_身分證影本_張秀英.png', EXAM_IMG = 'reference/sample_docs/08_體檢報告_張秀英.png';
@@ -20,7 +20,7 @@ async function readyCase(){
   const fam = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts), staff = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts);
   await signIn(fam, { email, password: PW });
   await signIn(staff, { email: 'staff@example.com', password: env.SEED_PASSWORD });
-  const r = await fam.rpc('create_application', { p_token: 'e2e6-' + Date.now() + n, p_name: '文件住民' + n, p_nid: 'Y8' + String(Date.now() * 10 + n).slice(-8), p_birth: '1939-09-09', p_relation: '女兒', p_hospital: '仁心醫院', p_admit: '2026-12-29' });
+  const r = await fam.rpc('create_application', { p_token: 'e2e6-' + Date.now() + n, p_name: '文件住民' + n, p_nid: 'Y8' + String(Date.now() * 10 + n).slice(-8), p_birth: '1939-09-09', p_relation: '女兒', p_hospital: '仁心醫院', p_admit: futureDate() });
   if (r.error) throw r.error;
   const c1 = await staff.rpc('confirm_case', { p_case: r.data.case_id, p_called: true, p_chart: '', p_admit: '2026-12-29' }); if (c1.error) throw c1.error;
   const c2 = await fam.rpc('sign_consent', { p_case: r.data.case_id, p_signer: '本人', p_signer_name: '文件住民' + n, p_agree: true, p_photo: false, p_emergency: false }); if (c2.error) throw c2.error;

@@ -1,7 +1,7 @@
 /* 階段 4：application.html 端到端（會寫入資料，排在其他 E2E 之後執行，見 playwright.config.js 的 writes 專案）。
  * 用暫時家屬帳號；建立的案件在結束時結案、帳號停用（有操作紀錄的案件依規則不能刪除）。 */
 import { test, expect } from '@playwright/test';
-import { login, service } from '../helpers.js';
+import { login, service, futureDate } from '../helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const users = [];
@@ -28,7 +28,7 @@ async function fillApply(page, v){
   await page.getByLabel('預計入住者身分證字號').fill(v.nid);
   await page.getByLabel('預計入住者出生日期').fill(v.birth || '1938-05-06');
   await page.getByLabel('申請人與預計入住者的關係').selectOption(v.relation || '女兒');
-  await page.getByLabel('預計入住日期').fill(v.admit || '2026-12-28');
+  await page.getByLabel('預計入住日期').fill(v.admit || futureDate());
 }
 
 test('家屬完整流程：申請 → 確認送出 → 已送出 → 行政確認 → 簽同意書 → 緊急聯絡人 → 習慣卡正式提交', async ({ page }) => {

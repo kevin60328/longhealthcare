@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
-import { login, service, env, signIn } from '../helpers.js';
+import { login, service, env, signIn, futureDate } from '../helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const IMG = readFileSync('reference/sample_docs/03_出院病歷摘要_張秀英.png');
@@ -18,7 +18,7 @@ async function readyCase(){
   const fam = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts), staff = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, opts);
   await signIn(fam, { email, password: PW });
   await signIn(staff, { email: 'staff@example.com', password: env.SEED_PASSWORD });
-  const r = await fam.rpc('create_application', { p_token: 'e2e7-' + Date.now(), p_name: '核對住民', p_nid: 'Y9' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '女兒', p_hospital: '', p_admit: '2026-12-29' });
+  const r = await fam.rpc('create_application', { p_token: 'e2e7-' + Date.now(), p_name: '核對住民', p_nid: 'Y9' + String(Date.now()).slice(-8), p_birth: '1940-06-12', p_relation: '女兒', p_hospital: '', p_admit: futureDate() });
   if (r.error) throw r.error;
   const caseId = r.data.case_id;
   for (const x of [await staff.rpc('confirm_case', { p_case: caseId, p_called: true, p_chart: '', p_admit: '2026-12-29' }),

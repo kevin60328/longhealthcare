@@ -91,7 +91,8 @@ async function accountsPage({ main, me }){
       const e = await fnErr(data, error); if (e) return '重設密碼失敗：' + e;
       setTimeout(() => modal({ title: '臨時密碼', ok: '完成', noCancel: true, body: `<p>請將臨時密碼告知 ${
           esc(a.name)}（建議當面或電話告知）：</p><p class="mono" style="font-size:1.3rem" id="tmpPw">${
-          esc(data.password)}</p><p class="small muted">這組密碼只會顯示這一次。</p>` }), 0); }); }));
+          esc(data.password)}</p><p class="small muted">這組密碼只會顯示這一次。${data.warn ? '' : '對方原本在各裝置的登入已同時作廢。'}</p>${
+          data.warn ? `<p class="small" style="color:var(--warn)">${esc(data.warn)}</p>` : ''}` }), 0); }); }));
 }
 
 /* ========== 機構設定（原型 adminSettings、docListCard、accessCard） ========== */

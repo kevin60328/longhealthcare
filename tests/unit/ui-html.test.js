@@ -28,3 +28,18 @@ describe('html 樣板', () => {
     expect(String(html`${{ s: '<b>', toString: () => '<b>' }}`)).toBe('&lt;b&gt;');
   });
 });
+
+/* errText：資料庫錯誤轉成使用者看得懂的文字（2026/12/07 第二輪審查 QA R2-1） */
+import { errText } from '../../js/ui.js';
+describe('errText', () => {
+  it('長度上限（23514、限制名稱 _len）→ 中文，不顯示英文技術訊息', () => {
+    expect(errText({ code: '23514', message: 'new row for relation "contacts" violates check constraint "contacts_name_len"' })).toBe('輸入的文字太長，請縮短後再送出');
+  });
+  it('其他 23514（不是長度上限）照原訊息顯示，不誤判', () => {
+    expect(errText({ code: '23514', message: 'new row violates check constraint "need_ask_done"' })).toMatch(/need_ask_done/);
+  });
+  it('登入已作廢（PT401）顯示資料庫給的中文說明；斷線顯示無法連線', () => {
+    expect(errText({ code: 'PT401', message: '這台裝置的登入已失效，請重新登入' })).toMatch(/登入已失效/);
+    expect(errText({ message: 'TypeError: Failed to fetch' })).toMatch(/無法連線/);
+  });
+});

@@ -2,7 +2,7 @@
  * 每個測試用暫時家屬提出新申請；結束時案件結案、暫時帳號停用（有操作紀錄的資料依規則不能刪）。 */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL, ANON } from './helpers.js';
+import { as, service, URL, ANON, futureDate } from './helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const made = [], users = [];
@@ -21,7 +21,7 @@ async function tempUser(role, { phone = '0912000444', name } = {}){
 }
 /* 家屬提出申請；opts.confirm：行政確認；opts.consent：家屬簽同意書（本人或其他身分） */
 async function newCase(fam, { confirm = true, consent = '本人', flow } = {}){
-  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok5-' + Date.now() + '-' + (++seq), p_name: '案件測試住民', p_nid: newNid(), p_birth: '1941-02-03', p_relation: '兒子', p_hospital: '', p_admit: '2026-12-30' });
+  const { data, error } = await fam.db.rpc('create_application', { p_token: 'tok5-' + Date.now() + '-' + (++seq), p_name: '案件測試住民', p_nid: newNid(), p_birth: '1941-02-03', p_relation: '兒子', p_hospital: '', p_admit: futureDate() });
   if (error) throw error;
   made.push(data.case_id);
   if (flow) await service().from('cases').update({ flow_mode: flow }).eq('id', data.case_id);

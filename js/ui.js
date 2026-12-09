@@ -79,10 +79,10 @@ export const pill = (t, tone = 'mute') => `<span class="pill ${tone}">${esc(t)}<
 /* 機構聯絡電話（機構設定有填才顯示） */
 export const helpLine = org => org && org.phone ? `<p class="help">需要幫忙嗎？請撥 ${esc(org.phone)}${org.hours ? `（${esc(org.hours)}）` : ''}</p>` : '';
 
-/* 對話框。onOk 回傳字串時當作錯誤訊息顯示在對話框內，不關閉 */
-export function modal({ title, body, ok = '確定', cancel = '取消', danger = false, onOk, noCancel = false }){
+/* 對話框。onOk 回傳字串時當作錯誤訊息顯示在對話框內，不關閉。wide：較寬的對話框（查看檔案、放大照片） */
+export function modal({ title, body, ok = '確定', cancel = '取消', danger = false, onOk, noCancel = false, wide = false }){
   const host = document.getElementById('modal');
-  host.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${
+  host.innerHTML = `<div class="overlay"><div class="dialog${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${
       esc(title)}</h2><div>${body}</div><div class="err" id="merr" role="alert"></div><div class="row end">${
       noCancel ? '' : `<button type="button" class="btn" data-m="cancel">${esc(cancel)}</button>`}<button type="button" class="btn ${
       danger ? 'danger' : 'primary'}" data-m="ok">${esc(ok)}</button></div></div></div>`;
@@ -97,7 +97,8 @@ export function modal({ title, body, ok = '確定', cancel = '取消', danger = 
     try { const err = onOk ? await onOk(host) : ''; if (err) host.querySelector('#merr').textContent = err; else close(); }
     finally { if (document.body.contains(okBtn)) okBtn.disabled = false; }
   });
-  (host.querySelector('.dialog input, .dialog select, .dialog textarea') || okBtn).focus();
+  /* 不捲動：內容很高（例如放大照片）時停在最上面，看得到標題（2026/12/09） */
+  (host.querySelector('.dialog input, .dialog select, .dialog textarea') || okBtn).focus({ preventScroll: true });
   return close;
 }
 
@@ -163,5 +164,7 @@ export function installErrorHandler(){
 export function errText(e){
   const m = String((e && (e.message || e.error_description)) || e || '');
   if (/Failed to fetch|NetworkError|network/i.test(m)) return '無法連線到伺服器，請確認網路後再試一次';
+  /* 資料庫的長度上限（migrations/…000043，限制名稱都以 _len 結尾）：不顯示英文的技術訊息 */
+  if (e && e.code === '23514' && /_len"/.test(m)) return '輸入的文字太長，請縮短後再送出';
   return m || '發生未預期的錯誤';
 }
