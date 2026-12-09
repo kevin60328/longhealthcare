@@ -111,6 +111,13 @@ describe('上傳新版本（submit_version）與 Storage 權限', () => {
     await staff.rpc('open_document_file', { p_doc: D.exam, p_v: 1 });
     expect((await logs(A)).filter(x => x.startsWith('行政查看醫療文件：入住前健康檢查報告（第 1 版'))).toHaveLength(1);
     expect((await nurse2.rpc('open_document_file', { p_doc: D.exam, p_v: 1 })).error?.message).toMatch(/沒有權限/);
+    /* 申請人「查看檔案」（2026/12/09）：自己案件的檔案可以開，別的家屬不行；申請人查看不算行政查看醫療文件，不記錄 */
+    const f = await fam.db.rpc('open_document_file', { p_doc: D.exam, p_v: 1 });
+    expect(f.error).toBeNull(); expect(f.data.path).toBe(examPath);
+    expect((await fam.db.storage.from('case-files').createSignedUrl(examPath, 60)).error).toBeNull();
+    expect((await fam2.db.rpc('open_document_file', { p_doc: D.exam, p_v: 1 })).error?.message).toMatch(/沒有權限/);
+    expect((await fam2.db.storage.from('case-files').createSignedUrl(examPath, 60)).error).not.toBeNull();
+    expect((await logs(A)).filter(x => x.startsWith('行政查看醫療文件'))).toHaveLength(1);
   });
 });
 

@@ -22,6 +22,7 @@ import { reqMailWord } from './mail-ui.js';
 import { TONE, PHASE_TONE, FAMILY_WORD, SIGNER_LABEL, CATS, HABIT_SECS, HABIT_REQ, HABIT_LABEL_FAM, ADL_OPTS, slash, md, uiT, stampDate,
     isDate } from './rules/core.js';
 import { famName } from './rules/names.js';
+import { openFile, fileViewHtml } from './services/files.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
 const RELATIONS = ['本人', '兒子', '女兒', '配偶', '媳婦', '女婿', '孫子女', '其他親屬', '監護人或法定代理人'];
@@ -206,6 +207,30 @@ const habitTodoRow = (R, c) =>
     `<div class="todo" id="habitTodo"><div class="t-main"><div class="t-name">住民生活與照護習慣卡（必填）</div><div class="t-why">線上填寫，不需要上傳檔案；填好後按「正式提交」。${
     P(...R.habitFamLabel(c))}</div></div><a class="btn primary" href="${caseUrl(c, 'habit')}">${R.habitFamState(c) === '尚未填寫' ? '開始填寫' : '繼續填寫並提交'}</a></div>`;
 
+/* 申請人查看自己上傳的檔案（2026/12/09 使用者決定，同事回饋「上傳後沒有預覽」）：「審核中」「已完成」的文件可以打開最新一版，只能查看。
+ * 多張照片送出時已合併成一份 PDF，PDF 嵌在對話框裡可以捲動看每一頁。檔案網址 10 分鐘有效（services/files.js openFile），
+ * 權限由資料庫 open_document_file／can_read_document 決定（申請人只能讀自己案件的文件；撤回授權後不能開） */
+const viewBtn = (R, i) => { const v = R.cur(i); return v && v.file && v.file.path && !v.file.removed ? `<button type="button" class="btn sm" data-view-file="${
+    esc(i.dbId)}" data-v="${v.v}">查看檔案</button>` : ''; };
+function bindFileView(main, R, c){
+  main.addEventListener('click', async e => {
+    const b = e.target.closest('[data-view-file]'); if (!b) return;
+    const i = R.caseItems(c.id).find(x => x.dbId === b.dataset.viewFile), v = i && R.cur(i); if (!v) return;
+    modal({ title: famName(i), ok: '關閉', noCancel: true, wide: true, body: `<p class="small muted" style="margin:0 0 8px">您上傳的第 ${v.v} 版（${
+        esc(v.at || '')} 上傳）。這是您送出的檔案，只能查看，不能修改。</p><div class="file-view" id="fileView"><p class="small muted">載入檔案中…</p></div>` });
+    const box = document.getElementById('fileView');
+    let html;
+    try {
+      const r = await openFile(i.dbId, v.v);
+      const img = /^image\//.test(r.mime || '') && !/hei[cf]/.test(r.mime);
+      html = !r.url ? `<p>${r.removed ? '原始檔案已依保存規則刪除，僅保留處理紀錄。' : '沒有檔案'}</p>` : fileViewHtml(r, famName(i)) + (img ? `<p class="small"><a href="${
+          esc(r.url)}" target="_blank" rel="noopener">在新分頁開啟</a>（連結 10 分鐘內有效）</p>`
+          : r.mime === 'application/pdf' ? '<p class="small muted">PDF 可以往下捲動看每一頁。</p>' : '');
+    } catch (err){ html = `<p class="err">無法開啟檔案：${esc(errText(err))}</p>`; }
+    if (document.body.contains(box)) box.innerHTML = html;          // 載入期間已關閉對話框就不再寫入
+  });
+}
+
 /* 文件進度：本階段要做的事 → 等待本中心處理 → 下一階段預告 → 已完成（原型 familyDocGroups） */
 function familyDocGroups(R, c, heroTodo){
   if (!R.listOk(c)) return '';
@@ -240,13 +265,13 @@ function familyDocGroups(R, c, heroTodo){
         uploadUrl(c, i)}">先上傳現有文件</a>` : ''))}
     ${wait.length || habIn('wait') ? `<div id="grpWait"><h3 style="margin:12px 0 4px">正在等待本中心審核（${wait.length + (habIn('wait') ? 1 : 0)}）</h3>${
         habIn('wait') ? habRow : ''}${byStage(wait, i => row(i, `${esc(FAMILY_WORD[R.status(i, c)] || R.status(i, c))}${R.cur(i) ? `（第 ${
-        R.cur(i).v} 版，${esc(R.cur(i).at)} 上傳）` : ''}`, ['審核中', 'info']))}</div>` : ''}
+        R.cur(i).v} 版，${esc(R.cur(i).at)} 上傳）` : ''}`, ['審核中', 'info'], viewBtn(R, i)))}</div>` : ''}
     ${later.length ? `<details id="grpLater" style="margin-top:12px"><summary><strong>下一階段預告｜後續階段準備項目：入住前文件（簽約後再準備）（${
         later.length}）</strong></summary><p class="small muted" style="margin:4px 0 0">可以先看準備說明，現在不用上傳，也不會算成缺件或逾期。</p>${
         later.map(i => row(i, `簽約後再準備。${esc(uiT(i.where || ''))}`, ['後續階段', 'mute'])).join('')}</details>` : ''}
     ${done.length || habIn('done') ? `<details id="grpDone" style="margin-top:12px"><summary><strong>已完成（${
         done.length + (habIn('done') ? 1 : 0)}）</strong></summary>${habIn('done') ? habRow : ''}${
-        byStage(done, i => row(i, esc(FAMILY_WORD[R.status(i, c)] || '已完成'), ['已完成', 'ok']))}</details>` : ''}
+        byStage(done, i => row(i, esc(FAMILY_WORD[R.status(i, c)] || '已完成'), ['已完成', 'ok'], viewBtn(R, i)))}</details>` : ''}
     ${!todo.length && !pend.length && !wait.length && !done.length && !later.length ? '<p class="empty">目前沒有文件。</p>' : ''}</div>`;
 }
 
@@ -325,6 +350,7 @@ async function caseHome({ main, R, D, M, c, org, me }){
     ${/* 寬螢幕（2026/12/04 客戶要求：左右不要留白、頁面不要太長）：順序與手機相同；文件清單在寬螢幕兩份並排一列（css/theme.css #docGroups、#todoHero） */''}
     <div class="stack">${notices}${hero}${reqCard}${docList}${visitLine(c, org)}${timelineCard(R, c)}${withdraw}${accountCard(M)}</div>${helpLine(org)}</div>`;
   bindAccountCard(main, M);
+  bindFileView(main, R, c);
   bindMailLine(main, c, () => location.reload());
   main.querySelector('#caseSwitch')?.addEventListener('change', e => location.assign(`application.html?case=${e.target.value}`));
   /* 撤回同意：輸入登入密碼確認（原型相同），成功後案件結案 */

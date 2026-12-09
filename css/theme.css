@@ -347,3 +347,8 @@ details.card::details-content{min-width:0;max-width:100%}
 /* 12. 手機上工作人員頁面的寬表格（案件文件、處理歷程、操作紀錄、測試資料等）：保留最小寬度，在表格框內左右滑動，
  *     不要把每欄擠成一兩個字寬。申請人頁面（.narrow）的表格不受影響。 */
 @media (max-width:640px){ main:not(:has(.narrow)) .tbl-wrap>table{min-width:720px} #docTable table{min-width:980px} }
+
+/* 護理住民資料「診斷與照護需求」分頁（2026/12/09 使用者決定，js/modules/assessment.js needBlock）：
+ * 寬螢幕左邊已確認的醫療資料、右邊照護文件需求確認；較窄時上下排列 */
+.need-grid{display:grid;gap:14px;align-items:start}
+@media (min-width:1024px){ .need-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)} }
