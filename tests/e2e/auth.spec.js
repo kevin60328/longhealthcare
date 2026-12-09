@@ -30,10 +30,11 @@ for (const r of ROLES){
 
 test('有分配權限的護理師在案件分配頁：只有「案件分配」被選取（原型 v18 修過的 bug）', async ({ page }) => {
   await login(page, 'nurse@example.com');
-  await page.getByRole('link', { name: /案件分配/ }).click();
+  /* 只點左側選單的分頁：工作清單有待分配案件時，內容區也有「前往案件分配」按鈕（2026/12/09 修正：兩個同名連結時好時壞） */
+  await page.locator('nav.subnav').getByRole('link', { name: /案件分配/ }).click();
   await expect(page).toHaveURL(/cases\.html\?view=assign$/);
   expect(await currentTab(page)).toBe('assign');
-  await page.getByRole('link', { name: /負責住民/ }).click();
+  await page.locator('nav.subnav').getByRole('link', { name: /負責住民/ }).click();
   expect(await currentTab(page)).toBe('residents');
 });
 

@@ -57,7 +57,7 @@ async function init(){
     main.querySelector('#retry').addEventListener('click', () => location.reload());
     return;
   }
-  mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
+  const shell = mountShell({ orgName: org?.name, me, page: 'login', view, onLogout: logout });
   showFlash();
 
   /* 已經登入的人打開入口、登入、註冊、忘記密碼畫面：直接帶去該去的地方 */
@@ -70,6 +70,8 @@ async function init(){
   if (render && (view !== 'login' || portal)) render(); else viewPortal();
   decorateRequired(main);
   const h = main.querySelector('h1, h2'); if (h){ h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  /* 修改密碼畫面有功能選單：頁首的「目前位置」顯示這個畫面的標題（js/navigation.js） */
+  if (h) shell.update({ here: h.textContent });
 }
 
 const head = sub => `<div class="portal-head"><p class="org">${esc(org?.name || '')}</p><p class="sub">入住前收件系統${sub ? '｜' + esc(sub) : ''}</p></div>`;

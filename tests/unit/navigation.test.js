@@ -1,7 +1,7 @@
 /* 單元測試：導覽列分頁與「同一時間只有一個選取分頁」（HANDOFF 6.3）。
  * 對所有角色 × 所有頁面 × 常見 view 檢查：選取的分頁一定存在於畫面實際顯示的分頁清單中。 */
 import { describe, it, expect } from 'vitest';
-import { navTabs, navCurrent } from '../../js/navigation.js';
+import { navTabs, navCurrent, hereText } from '../../js/navigation.js';
 import { canEnter } from '../../js/permissions.js';
 
 const me = (role, extra = {}) => ({ role, status: '啟用', ...extra });
@@ -59,4 +59,25 @@ describe('頁面權限（畫面判斷）', () => {
   it('只有管理員能進系統管理', () => {
     expect(['family', 'staff', 'nurse', 'care', 'admin'].filter(r => canEnter(me(r), 'settings', 'accounts'))).toEqual(['admin']);
   });
+});
+
+/* 頁首的「目前位置」（2026/12/09：機構名稱只留在左側選單，寬螢幕的頁首改顯示目前位置） */
+describe('頁首目前位置', () => {
+  it('分頁名稱＋頁面標題', () => expect(hereText(me('nurse'), 'assessment', 'home', '文件核對：劉文雄｜出院病歷摘要')).toEqual({ tab: '工作清單', title: '文件核對：劉文雄｜出院病歷摘要' }));
+  it('標題已包含分頁名稱就不重複（我的工作清單、測試資料（僅供測試））', () => {
+    expect(hereText(me('nurse'), 'dashboard', 'home', '我的工作清單')).toEqual({ tab: '工作清單', title: '' });
+    expect(hereText(me('admin'), 'settings', 'testdata', '測試資料（僅供測試）')).toEqual({ tab: '測試資料', title: '' });
+  });
+  it('還沒有標題（畫面載入中）只顯示分頁名稱；空白與換行整理成一個空格', () => {
+    expect(hereText(me('staff'), 'cases', 'cases', '')).toEqual({ tab: '案件', title: '' });
+    expect(hereText(me('staff'), 'cases', 'cases', '  劉文雄\n  ')).toEqual({ tab: '案件', title: '劉文雄' });
+  });
+  it('修改密碼頁不屬於任何分頁：只顯示畫面標題', () => expect(hereText(me('admin'), 'login', 'accounts', '修改密碼')).toEqual({ tab: '修改密碼', title: '' }));
+  it('沒有權限、無法載入資料（alone）不屬於分頁：只顯示畫面標題', () => expect(hereText(me('staff'), 'assessment', 'home', '沒有權限', true))
+    .toEqual({ tab: '沒有權限', title: '' }));
+  it('申請人沒有左側選單、未登入：不顯示目前位置', () => {
+    expect(hereText(me('family'), 'dashboard', 'home', '我的申請')).toBeNull();
+    expect(hereText(null, 'login', null, '登入')).toBeNull();
+  });
+  it('選取的分頁不存在：不顯示', () => expect(hereText(me('care'), 'dashboard', 'x', '標題')).toBeNull());
 });
