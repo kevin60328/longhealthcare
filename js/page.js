@@ -14,7 +14,7 @@ import { getOrg } from './modules/services/org.js';
 import { badgeCounts } from './modules/services/badges.js';
 import { updateMyPhone } from './modules/services/account-api.js';
 import { esc, toast, fieldErr, onSubmit, decorateRequired, errText, showFlash, installErrorHandler } from './ui.js';
-import { phoneValid, phoneMsg } from './modules/rules/account.js';
+import { phoneValid, phoneMsg, phoneNorm } from './modules/rules/account.js';
 
 export async function bootPage(page, render){
   installErrorHandler();   // 事件裡沒被接住的錯誤也要讓使用者看到（架構-3）
@@ -80,7 +80,7 @@ function phoneBanner(me){
   box.className = 'card hero warn stack'; box.id = 'phoneFill'; box.style.marginBottom = '16px';
   box.innerHTML = `<h2 style="margin:0">請補填手機號碼</h2><p style="margin:0">系統已改為所有帳號都需要手機號碼。您的帳號${me.phone ? `目前的號碼「${
       esc(me.phone)}」格式不正確` : '還沒有手機號碼'}，請補填；補填前帳號仍可正常使用。</p>
-    <form class="stack" id="phoneForm" novalidate><label class="f" data-req>手機號碼<span class="hint">例：0912-345-678</span><input type="tel" name="phone" autocomplete="tel" value="${esc(me.phone || '')}"></label><div class="err" id="pfErr" role="alert"></div><div><button type="submit" class="btn primary">儲存手機號碼</button></div></form>`;
+    <form class="stack" id="phoneForm" novalidate><label class="f" data-req>手機號碼<span class="hint">直接輸入 10 碼數字即可，例：0912345678</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" value="${esc(me.phone || '')}"></label><div class="err" id="pfErr" role="alert"></div><div><button type="submit" class="btn primary">儲存手機號碼</button></div></form>`;
   decorateRequired(box);
   const form = box.querySelector('#phoneForm');
   onSubmit(form, async d => {
@@ -89,7 +89,7 @@ function phoneBanner(me){
     const err = box.querySelector('#pfErr');
     if (m){ err.textContent = m; return; }
     // 確認資料庫寫入成功後才更新畫面
-    const { data, error } = await updateMyPhone(phone);
+    const { data, error } = await updateMyPhone(phoneNorm(phone));   // 2026/12/12：全形、點號先在畫面整理好再送出
     if (error){ err.textContent = '儲存失敗：' + errText(error) + '。手機號碼沒有變更，請再試一次。'; return; }
     me.phone = data; box.remove(); toast('手機號碼已儲存');
   });

@@ -26,8 +26,13 @@ const nid = () => 'Z2' + String(Date.now() * 10 + (++n)).slice(-8);
 async function fillApply(page, v){
   await page.getByLabel('預計入住者姓名').fill(v.name);
   await page.getByLabel('預計入住者身分證字號').fill(v.nid);
-  await page.getByLabel('預計入住者出生日期').fill(v.birth || '1938-05-06');
-  await page.getByLabel('申請人與預計入住者的關係').selectOption(v.relation || '女兒');
+  /* 2026/12/12 報告 11：出生日期改成「民國／西元＋年月日」；測試資料用西元填 */
+  const [by, bm, bd] = (v.birth || '1938-05-06').split('-');
+  await page.getByLabel('年份格式').selectOption('ad');
+  await page.getByLabel('出生年').fill(by);
+  await page.getByLabel('出生月').selectOption(String(Number(bm)));
+  await page.getByLabel('出生日', { exact: true }).selectOption(String(Number(bd)));
+  await page.getByLabel('您是預計入住者的什麼人？').selectOption(v.relation || '女兒');
   await page.getByLabel('預計入住日期').fill(v.admit || futureDate());
 }
 

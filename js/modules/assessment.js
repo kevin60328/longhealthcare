@@ -15,13 +15,16 @@
  * 補件（退回、需求判斷需要、評估需補充）建立後，呼叫 send-mail 補寄 Email 通知（模擬）。 */
 import { bootPage } from '../page.js';
 import * as api from './services/assessment-api.js';
-import { loadModel, invalidateModel, toStamp } from './services/model.js';
+import { loadModel, invalidateModel, toStamp, todayTW } from './services/model.js';
 import { openFile, OCR_TYPES, fileViewHtml } from './services/files.js';
 import { syncReqMails } from './mail-ui.js';
 import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs, backLink } from '../ui.js';
 import { timelineCard } from './family-ui.js';
 import { TONE, PHASE_TONE, ASSIGN_TONE, NEED_TONE, CATS, RESULTS, PASS, slash, uiT, isDate } from './rules/core.js';
 import { fieldDefs } from './rules/fields.js';
+import { relText } from './rules/names.js';
+/* 診斷文字（2026/12/12 報告 19）：至少 2 個字，且要有中文或英文字母（原本只打「.」也能成為已確認診斷） */
+const dxTextOk = t => String(t || '').trim().length >= 2 && /[A-Za-z\u3400-\u9FFF]/.test(t);
 import { ABSENT_VALS, parseLabRows, dxActive, dxRecalc, dxSplit, dxKey, dxDup, fActive, fieldSrc, overallSrc, ICD_RE } from './rules/review.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
@@ -195,7 +198,8 @@ function residentPage({ main, R, c }){
     <div class="card" id="sec-info"><h2>案件資訊</h2><table><tbody>
       <tr><th scope="row">案件編號</th><td class="mono">${esc(c.no)}</td></tr><tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}（${
           slash(c.patient.birth)}）</td></tr>
-      <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(c.relation)}）</td></tr><tr><th scope="row">流程</th><td>${esc(c.flowMode)}</td></tr>
+      <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(relText(c.relation))}）</td></tr>
+      <tr><th scope="row">流程</th><td>${esc(c.flowMode)}</td></tr>
       <tr><th scope="row">申請日期</th><td>${esc(c.createdAt || '—')}</td></tr><tr><th scope="row">護理分配</th><td>${
           pill(R.assignState(c), ASSIGN_TONE[R.assignState(c)])} ${esc(R.accName(c.nurseId))}</td></tr></tbody></table></div>
     <div class="card"><h2>進度</h2><table><tbody>
@@ -320,6 +324,8 @@ function bindResident(main, R, c){
       onOk: async host => {
         const v = s => host.querySelector(s).value.trim(), raw = v('#dxRaw'), icd = v('#dxIcd').toUpperCase(), icdName = v('#dxIcdName');
         if (!raw) return '請填寫原始診斷文字';
+        if (!dxTextOk(raw)) return '診斷文字至少 2 個字，不能只有數字或符號';
+        if (icd && !/[A-Za-z\u3400-\u9FFF]/.test(icdName)) return 'ICD-10-CM 名稱請填寫文字名稱（例：第二型糖尿病）';   // 2026/12/12 報告 19
         if (icd && !ICD_RE.test(icd)) return 'ICD-10-CM 代碼格式不正確（例：I69.354、E11.9）';
         if (icd && !icdName) return '填寫代碼時請一併填寫 ICD-10-CM 名稱，方便核對';
         const { error } = await api.dxSave({ p_case: c.id, p_id: d ? d.id : null, p_expect_text: d ? d.raw : null, p_raw: raw, p_std: v('#dxStd'),
@@ -627,6 +633,9 @@ async function reviewAct(ctx, b){
       if (f.type === 'dxlist') return setErr(i, '主要診斷請逐筆確認');
       if (!String(f.val).trim()) return setErr(i, '請先填寫內容；文件沒有寫請按「文件未記載」');
       if (f.type === 'date' && !isDate(f.val)) return setErr(i, '請輸入正確日期');
+      /* 2026/12/12 報告 18：出院日期、開立日期原本填 2030 年或比住民出生還早都能確認 */
+      if (f.type === 'date' && f.val > todayTW()) return setErr(i, '文件上的日期不能晚於今天');
+      if (f.type === 'date' && c.patient.birth && f.val < c.patient.birth) return setErr(i, `日期不能早於住民的出生日期（${slash(c.patient.birth)}）`);
       if (f.choice && !(f.quick || []).includes(String(f.val).trim())) return setErr(i, '請從按鈕中選擇：' + f.quick.join('、'));
       if (f.type === 'labs'){ const pl = parseLabRows(f.val); if (pl.bad.length) return setErr(i, '格式不正確：' + pl.bad.join('；') +
           '。每行請寫「項目｜數值｜單位｜參考區間｜異常」，或「文字判讀：原文」'); }
@@ -660,7 +669,9 @@ async function reviewAct(ctx, b){
       if (dup.length) setTimeout(() => toast(`新增 ${fresh.length} 筆待確認；${dup.length} 筆已在清單中，未重複加入：${dup.join('、')}`), 0); });
     case 'dxr-add': return dxChange(f => { f.rows = (f.rows || []).concat([dxNewRow(f, '', '', '人工新增', '人工新增（未確認）')]); });
     case 'dxr-ok': return dxChange(f => { const r = f.rows[+b.dataset.r]; if (!r || r.state !== '待確認') return '這筆已經不是待確認'; if (!String(r.text ||
-        '').trim()) return `第 ${r.n} 筆核對後文字是空白，請填寫或標示不採用`; r.text = r.text.trim(); r.state = '已確認'; r.by = ME.id; r.at = stamp(); r.hist = (r.hist ||
+        '').trim()) return `第 ${r.n} 筆核對後文字是空白，請填寫或標示不採用`;
+        if (!dxTextOk(r.text)) return `第 ${r.n} 筆診斷文字太短或只有符號，請填寫完整或標示不採用`;
+        r.text = r.text.trim(); r.state = '已確認'; r.by = ME.id; r.at = stamp(); r.hist = (r.hist ||
         []).concat([{ act: '確認', val: r.text, by: ME.id, at: r.at }]); });
     case 'dxr-undo': return dxChange(f => { const r = f.rows[+b.dataset.r]; if (!r) return '找不到這筆'; r.hist = (r.hist || []).concat([{ act:
         r.state === '不採用' ? '恢復為待確認' : '改回待確認', prevState: r.state, prevBy: r.by, prevAt: r.at, by: ME.id, at: stamp() }]); r.state = '待確認'; r.by =

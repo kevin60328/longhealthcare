@@ -19,6 +19,7 @@ import { badgeCounts } from './services/badges.js';
 import { esc, pill, helpLine, modal, toast, errText } from '../ui.js';
 import { accountCard, bindAccountCard } from './family-ui.js';
 import { TONE, PHASE_TONE, slash } from './rules/core.js';
+import { relText } from './rules/names.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
 const store = {
@@ -84,8 +85,8 @@ function familyPersonal({ R, M, org, main }){
 function familyMyCases({ R, M, org, main }){
   const list = R.myFamilyCases();
   main.innerHTML = `<div class="narrow">${backHome()}<h1>我的申請紀錄</h1>${famSecondary('mycases')}
-    <div class="card tbl-wrap"><table><thead><tr><th>申請編號</th><th>預計入住者</th><th>關係</th><th>送出時間</th><th>目前狀態</th><th></th></tr></thead><tbody id="myCaseRows">
-    ${list.map(c => `<tr><td class="mono">${esc(c.no)}</td><td>${esc(c.patient.name)}</td><td>${esc(c.relation)}</td><td class="small">${
+    <div class="card tbl-wrap"><table><thead><tr><th>申請編號</th><th>預計入住者</th><th>申請人身分</th><th>送出時間</th><th>目前狀態</th><th></th></tr></thead><tbody id="myCaseRows">
+    ${list.map(c => `<tr><td class="mono">${esc(c.no)}</td><td>${esc(c.patient.name)}</td><td>${esc(relText(c.relation))}</td><td class="small">${
         esc(c.createdAt || '—')}</td><td>${pill(R.famPhase(c), PHASE_TONE[R.phase(c)])}</td><td><a class="btn sm" href="application.html?case=${
         c.id}">查看進度</a></td></tr>`).join('') || '<tr><td colspan="6" class="empty">目前尚無入住申請</td></tr>'}
     </tbody></table></div>${accountCard(M)}${helpLine(org)}</div>`;

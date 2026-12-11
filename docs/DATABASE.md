@@ -104,6 +104,8 @@
 - **跨案件的矛盾資料**（000010）：代理權證明、診斷來源文件、沿用的文件檔案，都必須屬於同一個案件（前兩者用「文件＋案件」複合外鍵，第三個用觸發器）
 - **文字太長**（000043、000044，2026/12/07）：使用者可輸入的文字欄位都有長度上限（CHECK，名稱以 `_len` 結尾，畫面顯示「輸入的文字太長」）：姓名 100、電話 30、說明／原因 2000、習慣卡 3 萬、核對草稿 30 萬、照顧卡 10 萬字等；`tests/rls/input-guard.test.js`
 - **預計入住日早於今天**（000043，只限家屬送出申請；行政修改不限制）
+- **格式不正確**（000045，2026/12/12 角色情境測試報告）：CHECK 名稱以 `_fmt` 結尾，畫面顯示「輸入的格式不正確」。同意書簽署人姓名至少 2 字且含中英文字（`consents_signer_name_fmt`）；緊急聯絡人與機構電話須為手機 10 碼或市話含區碼、分機用 #（`public.phone_ok`，`contacts_phone_fmt`、`org_settings_phone_fmt`）；機構名稱不能空白（`org_settings_name_fmt`）；病歷號只能英數與減號（`residents_chart_no_fmt`）；不需要參訪時狀態不能是已預約／已完成（`case_visits_need_status_fmt`）。`save_visit` 另擋「新設定或改日期的已預約早於今天」
+- **客戶規則**（000046、000047，2026/12/12）：姓名至少 2 字且含中英文字（`public.name_ok`，`profiles_name_fmt`、`residents_name_fmt`、`contacts_name_fmt`）；`create_application` 檢查年齡 18～120 歲、預計入住日 7 天後～6 個月內；觸發器 `cases_admit_guard` 讓登入使用者不能把預計入住日改成早於今天（日期沒變不檢查，service role 不受限）；`coordinate` 延後須晚於原日期；`reopen_declined` 讓申請人把「不同意」結案的案件重新開啟（操作紀錄保留）；`add_retention_hold` 期限明天起、最長 10 年，「其他」需填說明。
 - **兩台裝置同時改同一份草稿**（000043）：`save_habit_section`、`save_review_draft` 帶 `p_expect`（畫面載入時的最後儲存時間），不符就擋下，不默默蓋掉
 - **已作廢的登入**（000044，2026/12/07 第二輪程式碼審查）：改密碼登出其他裝置、管理員重設臨時密碼、按登出之後，那個登入的存取權杖不能再呼叫資料 API（PostgREST pre-request `check_session`，回 401／`PT401`）也不能讀寫檔案（Storage policy 加 `session_ok()`）。判斷方式：JWT 的 `session_id` 還在 `auth.sessions`。匿名與 service role 不檢查
 

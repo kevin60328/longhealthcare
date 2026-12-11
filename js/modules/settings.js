@@ -17,7 +17,9 @@ import { toStamp, todayTW } from './services/model.js';
 import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { isTestEnv } from '../config.js';
 import { CATS, NEED_WORD, PHASE_TONE, slash, d2n } from './rules/core.js';
-import { ROLE_NAME } from './rules/account.js';
+import { ROLE_NAME, phoneAnyOk, phoneAnyNorm, PHONE_ANY_MSG } from './rules/account.js';
+import { relText } from './rules/names.js';
+import { addDays, addYears, HOLD_MAX_YEARS } from './rules/apply-rules.js';
 
 const done = msg => { if (msg) setFlash(msg); location.reload(); };
 const fnErr = async (data, error) => { if (!error) return data && data.ok === false ? (data.reason || data.error) : ''; try {
@@ -137,7 +139,7 @@ async function orgPage({ main }){
       <label class="f">結案資料保存天數<span class="hint">未入住案件結案後保存多久，到期後可封存並刪除原始檔案</span><input type="number" min="30" name="retentionDays" value="${
           org.retention_days}"></label></div></div>
     <div class="card stack"><h2>合作醫院與轉介單位</h2>
-      <label class="f">每行一家<span class="hint">申請人填寫申請時可以直接選擇</span><textarea name="partners" rows="4">${
+      <label class="f">每行一家<span class="hint">機構內部參考用；申請表不顯示這份清單，申請人自行填寫醫院或診所名稱（2026/12/12 起）</span><textarea name="partners" rows="4">${
           esc(h.data.map(x => x.name).join('\n'))}</textarea></label></div>
     <div class="card stack"><h2>入住流程順序</h2>
       <label class="choice"><input type="radio" name="mode" value="先審後簽" ${
@@ -157,9 +159,12 @@ async function orgPage({ main }){
   const f = main.querySelector('#settingsForm');
   f.addEventListener('submit', async e => {
     e.preventDefault(); const d = new FormData(f), btn = f.querySelector('button[type=submit]'); if (btn.disabled) return;
+    /* 2026/12/12 報告 12：機構名稱會顯示在每一頁與通知信，不能空白；電話與緊急聯絡人同一個規則（資料庫 org_settings_*_fmt） */
+    const name = String(d.get('name') || '').trim(), phone = String(d.get('phone') || '').trim(), se = main.querySelector('#setErr');
+    if (!name){ se.textContent = '請填寫機構名稱'; return; }
+    if (!phoneAnyOk(phone)){ se.textContent = '聯絡' + PHONE_ANY_MSG; return; }
     btn.disabled = true;
-    const { error } = await api.updateOrgSettings({ p_rev: org.rev, p_name: String(d.get('name') || '').trim(), p_phone: String(d.get('phone') ||
-        '').trim(), p_hours: String(d.get('hours') || '').trim(),
+    const { error } = await api.updateOrgSettings({ p_rev: org.rev, p_name: name, p_phone: phoneAnyNorm(phone), p_hours: String(d.get('hours') || '').trim(),
       p_request_days: Number(d.get('requestDays')), p_retention_days: Number(d.get('retentionDays')), p_flow_mode: d.get('mode'), p_partners:
           String(d.get('partners') || '').split('\n').map(x => x.trim()).filter(Boolean) });
     if (error){ btn.disabled = false; main.querySelector('#setErr').textContent = '儲存失敗：' + errText(error) + '。'; return; }
@@ -194,8 +199,13 @@ async function archivePage({ main }){
   </tbody></table></div>`;
   const row = id => rows.find(x => x.c.id === id).c;
   main.querySelectorAll('[data-hold]').forEach(b => b.addEventListener('click', () => modal({ title: '延長保存', ok: '延長保存',
-    body: `<label class="f" data-req>保留原因<select id="rhType"><option>法定保存義務</option><option>爭議處理中</option><option>主管機關調查</option><option>其他</option></select></label><label class="f">說明<input type="text" id="rhNote"></label><label class="f">保存到<input type="date" id="rhUntil" min="${today}"></label>`,
+    body: `<label class="f" data-req>保留原因<select id="rhType"><option>法定保存義務</option><option>爭議處理中</option><option>主管機關調查</option><option>其他</option></select></label><label class="f">說明<span class="hint">原因選「其他」時必填</span><input type="text" id="rhNote"></label><label class="f">保存到<span class="hint">最長 ${HOLD_MAX_YEARS} 年（到 ${slash(addYears(today, HOLD_MAX_YEARS))}）</span><input type="date" id="rhUntil" min="${addDays(today, 1)}" max="${addYears(today, HOLD_MAX_YEARS)}"></label>`,
     onOk: async host => { const until = host.querySelector('#rhUntil').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) return '請選擇保存期限';
+      /* 2026/12/12 報告 20：最長 10 年（資料庫 add_retention_hold 同樣檢查） */
+      const maxUntil = addYears(todayTW(), HOLD_MAX_YEARS);
+      if (until <= todayTW()) return '保存期限至少要到明天';
+      if (host.querySelector('#rhType').value === '其他' && !host.querySelector('#rhNote').value.trim()) return '保留原因選「其他」時請填寫說明';
+      if (until > maxUntil) return `保存期限最長 ${HOLD_MAX_YEARS} 年（到 ${slash(maxUntil)}）`;
       const { error } = await api.addRetentionHold({ p_case: b.dataset.hold, p_type: host.querySelector('#rhType').value, p_note:
           host.querySelector('#rhNote').value.trim(), p_until: until });
       if (error) return '延長保存失敗：' + errText(error); done('已延長保存'); return ''; } })));
@@ -260,7 +270,7 @@ async function testPage({ main }){
   <div class="card tbl-wrap"><table><thead><tr><th>測試案件</th><th>申請人／護理</th><th>起始狀態</th><th>目前狀態</th><th></th></tr></thead><tbody id="testRows">
   ${data.specs.map(s => { const [use, start] = SPEC_TEXT[s.no] || ['', '']; return `<tr data-no="${esc(s.no)}"><td><strong>${
       esc(s.label)}</strong><br><span class="small">${esc(s.name)}（${esc(s.flow)}）</span><br><span class="small muted">${
-      esc(use)}</span></td><td class="small">${esc(s.family)}（${esc(s.relation)}）<br>${esc(s.nurse)}${
+      esc(use)}</span></td><td class="small">${esc(s.family)}（${esc(relText(s.relation))}）<br>${esc(s.nurse)}${
       s.caregivers.length ? '<br>照顧服務員：' + esc(s.caregivers.join('、')) : ''}</td><td class="small">${esc(start)}</td><td>${
       s.exists ? pill(s.phase, PHASE_TONE[s.phase]) : pill('尚未建立', 'mute')}</td><td><button type="button" class="btn sm ${
       s.exists ? '' : 'primary'}" data-seed="${esc(s.no)}" data-exists="${s.exists ? 1 : ''}">${s.exists ? '恢復起始狀態' : '建立'}</button></td></tr>`; }).join('')}

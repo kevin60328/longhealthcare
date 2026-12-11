@@ -21,11 +21,16 @@ import { accountCard, bindAccountCard, stepsBar, timelineCard } from './family-u
 import { reqMailWord } from './mail-ui.js';
 import { TONE, PHASE_TONE, FAMILY_WORD, SIGNER_LABEL, CATS, HABIT_SECS, HABIT_REQ, HABIT_LABEL_FAM, ADL_OPTS, slash, md, uiT, stampDate,
     isDate } from './rules/core.js';
-import { famName } from './rules/names.js';
+import { famName, relText } from './rules/names.js';
+import { personNameOk, phoneAnyOk, phoneAnyNorm, PHONE_ANY_MSG } from './rules/account.js';
+import { ageMsg, admitRange, admitMsg, birthFromParts, partsFromIso } from './rules/apply-rules.js';
 import { openFile, fileViewHtml } from './services/files.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
 const RELATIONS = ['本人', '兒子', '女兒', '配偶', '媳婦', '女婿', '孫子女', '其他親屬', '監護人或法定代理人'];
+/* 緊急聯絡人「和住民的關係」（2026/12/12 報告 8：原本是自由輸入，「!!!」也能存）：改成選單，不在清單上選「其他」再自己填 */
+const CONTACT_RELS = ['兒子', '女兒', '配偶', '媳婦', '女婿', '孫子女', '兄弟姊妹', '其他親屬', '朋友', '監護人或法定代理人'];
+const NID_MSG = '身分證字號格式不正確：1 個英文字母加 9 個數字，例：A123456789';   // 2026/12/12 報告 17：訊息直接給範例
 const nidOk = s => /^[A-Z][12A-D89]\d{8}$/.test(s || '');
 const back = (href, text) => `<a class="back" href="${href}">← ${esc(text)}</a>`;
 const caseUrl = (c, view, extra = '') => `application.html?${view ? `view=${view}&` : ''}case=${c.id}${extra}`;
@@ -63,37 +68,63 @@ bootPage('application', async ctx => {
 /* ========== 入住申請表 ========== */
 async function applyForm({ main, me, org }){
   const v = draft.get() || {};
-  const { data: hosp } = await api.activeHospitals();
-  const today = todayTW();
+  const today = todayTW(), ar = admitRange(today);
+  /* 2026/12/12 報告 11：出生日期可選民國或西元年，預設民國（長輩與證件多用民國年）；送出前換算成西元日期 */
+  const cal = v.bcal === 'ad' ? 'ad' : 'roc', bp = partsFromIso(v.birth, cal);
+  const opts = (n, sel) => '<option value="">－</option>' +
+    Array.from({ length: n }, (_, i) => `<option ${String(i + 1) === sel ? 'selected' : ''}>${i + 1}</option>`).join('');
   main.innerHTML = `<div class="narrow">${back('dashboard.html', '回到首頁')}
   <h1>入住申請</h1>
   ${purpose('填寫預計入住者的基本資料。下一步會先讓您確認，<strong>按「確認送出」後才會建立正式申請</strong>。送出後，本中心承辦人會打電話給您確認身分與關係（聯絡時間依本中心作業安排）。')}
   <form class="card stack" id="applyForm" novalidate>
     <div class="f"><span>申請人</span><div><strong>${esc(me.name)}</strong>　<span class="small muted">${esc(me.email)}　${
         esc(me.phone || '')}</span></div><span class="hint">申請人是目前登入的帳號</span></div>
-    <label class="f" data-req>預計入住者姓名<input type="text" name="pname" maxlength="100" value="${esc(v.pname || '')}"></label>
+    <label class="f" data-req>預計入住者姓名<span class="hint">請填身分證上的姓名</span><input type="text" name="pname" maxlength="100" value="${esc(v.pname || '')}"></label>
     <label class="f" data-req>預計入住者身分證字號<span class="hint">英文字母請大寫，例：A223456789</span><input type="text" name="nid" maxlength="10" autocomplete="off" value="${esc(v.nid || '')}"></label>
-    <label class="f" data-req>預計入住者出生日期<input type="date" name="birth" max="${today}" value="${esc(v.birth || '')}"></label>
-    <label class="f" data-req>申請人與預計入住者的關係<span class="hint">預計入住者本人申請時請選「本人」</span><select name="relation">${RELATIONS.map(r => `<option ${
+    <fieldset class="f birth-f" data-req><legend>預計入住者出生日期</legend><span class="hint">可選民國年或西元年，例：民國 45 年 3 月 12 日</span>
+      <div class="row birth-row"><select name="bcal" aria-label="年份格式"><option value="roc" ${cal === 'roc' ? 'selected' : ''}>民國</option><option value="ad" ${
+          cal === 'ad' ? 'selected' : ''}>西元</option></select>
+        <input type="text" name="by" inputmode="numeric" maxlength="4" aria-label="出生年" value="${esc(bp.y)}"><span>年</span>
+        <select name="bm" aria-label="出生月">${opts(12, bp.m)}</select><span>月</span>
+        <select name="bd" aria-label="出生日">${opts(31, bp.d)}</select><span>日</span></div></fieldset>
+    <label class="f" data-req>您是預計入住者的什麼人？<span class="hint">例：您是長輩的兒子就選「兒子」；預計入住者本人申請時請選「本人」</span><select name="relation">${RELATIONS.map(r => `<option ${
         (v.relation || '兒子') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    <label class="f">目前住院或就醫的醫院（選填）<span class="hint">可以從清單選，也可以直接輸入</span><input type="text" name="hospital" maxlength="100" list="partnerList" value="${
-        esc(v.hospital || '')}"><datalist id="partnerList">${(hosp || []).map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></label>
-    <label class="f" data-req>預計入住日期<span class="hint">之後還可以和本中心討論調整</span><input type="date" name="admit" min="${today}" value="${esc(v.admit || '')}"></label>
+    <label class="f">目前住院或就醫的醫院或診所（選填）<span class="hint">請填寫醫院或診所名稱</span><input type="text" name="hospital" maxlength="100" value="${
+        esc(v.hospital || '')}"></label>${/* 2026/12/12 客戶回饋：看不到清單（瀏覽器的輸入建議不明顯，且合作醫院清單是空的）；使用者決定拿掉清單，只留輸入框 */''}
+    <label class="f" data-req>預計入住日期<span class="hint">可選 ${slash(ar.min)}～${slash(ar.max)}（7 天後到 6 個月內）；之後還可以和本中心討論調整</span>
+      <input type="date" name="admit" min="${ar.min}" max="${ar.max}" value="${esc(v.admit || '')}"></label>
     <div class="err" id="applyErr" role="alert"></div>
     <button type="submit" class="btn primary big">下一步：確認申請資料</button>
   </form>${helpLine(org)}</div>`;
   const form = main.querySelector('#applyForm'), err = main.querySelector('#applyErr');
   trackDirty(form);
+  /* 切換民國／西元時，已填的年份一起換算（45 ↔ 1956） */
+  form.querySelector('[name=bcal]').addEventListener('change', e => {
+    const y = form.querySelector('[name=by]'), n = Number(y.value.trim());
+    if (/^\d+$/.test(y.value.trim())) y.value = String(e.target.value === 'roc' ? n - 1911 : n + 1911);
+  });
   onSubmit(form, async d => {
-    const keep = { pname: String(d.get('pname') || '').trim(), nid: String(d.get('nid') || '').trim().toUpperCase(), birth: d.get('birth'), relation:
+    const bcal = d.get('bcal') === 'ad' ? 'ad' : 'roc', by = String(d.get('by') || '').trim(), bm = d.get('bm'), bd = d.get('bd');
+    const keep = { pname: String(d.get('pname') || '').trim(), nid: String(d.get('nid') || '').trim().toUpperCase(), bcal,
+      birth: birthFromParts(bcal, by, bm, bd), relation:
         d.get('relation'),
       hospital: String(d.get('hospital') || '').trim(), admit: d.get('admit') };
     const nv = Object.assign({}, v, keep);
     draft.set(nv);
     if (!keep.pname){ err.textContent = '請填寫預計入住者姓名'; return; }
-    if (!nidOk(keep.nid)){ err.textContent = '身分證字號格式不正確，請確認（英文字母大寫＋9 位數字）'; return; }
-    if (!isDate(keep.birth)){ err.textContent = '請填寫預計入住者出生日期'; return; }
+    if (!personNameOk(keep.pname)){ err.textContent = '預計入住者姓名至少 2 個字，要有中文或英文字'; return; }   // 2026/12/12 報告 6
+    if (!nidOk(keep.nid)){ err.textContent = NID_MSG; return; }
+    if (!by && !bm && !bd){ err.textContent = '請填寫預計入住者出生日期'; return; }
+    if (!isDate(keep.birth)){
+      err.textContent = `出生日期不正確，請確認${bcal === 'roc' ? '民國' : '西元'}年、月、日${
+        bcal === 'roc' && Number(by) > 1000 ? '（目前選的是「民國」，西元年請切換成「西元」）' : ''}`;
+      return;
+    }
     if (!isDate(keep.admit)){ err.textContent = '請填寫預計入住日期'; return; }
+    /* 2026/12/12 報告 10：日期欄的 min／max 擋不住鍵盤輸入，原本要到最後「確認送出」才被資料庫擋；改在這一步就檢查 */
+    /* 2026/12/12 報告 3、4：年齡 18～120 歲；入住日 7 天後～6 個月內（資料庫 000046 同樣檢查） */
+    const bad = ageMsg(keep.birth, today) || admitMsg(keep.admit, today);
+    if (bad){ err.textContent = bad; return; }
     /* 同一份申請只用一個識別碼：重新送出或網路重試都對應同一筆，不會建立兩筆案件 */
     if (!nv.token) nv.token = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     nv.lastError = '';
@@ -112,7 +143,7 @@ function applyPreview({ main, me, org }){
   ${purpose('請確認以下資料。<strong>確認送出後，系統才會記錄正式申請時間</strong>；在這一頁還沒有建立申請。')}
   <div class="card"><table><tbody>
     ${row('申請人姓名', esc(me.name))}${row('申請人聯絡電話', esc(me.phone || '—'))}${row('申請人電子郵件', esc(me.notify_email || me.email))}
-    ${row('預計入住者姓名', esc(v.pname))}${row('兩者關係', esc(v.relation))}${row('預計入住者出生日期', slash(v.birth))}${row('預計入住者身分證字號', `<span class="mono">${
+    ${row('預計入住者姓名', esc(v.pname))}${row('申請人身分', esc(relText(v.relation)))}${row('預計入住者出生日期', birthText(v))}${row('預計入住者身分證字號', `<span class="mono">${
         esc(v.nid)}</span>`)}
     ${row('目前就醫醫院', esc(v.hospital || '（未填）'))}${row('預計入住日期', slash(v.admit))}
   </tbody></table></div>
@@ -175,7 +206,8 @@ function applied({ main, R, M, c, org }){
     <table><tbody>
       <tr><th scope="row">案件編號</th><td class="mono">${esc(c.no)}</td></tr>
       <tr><th scope="row">申請人</th><td>${esc(M.name)}</td></tr>
-      <tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}（${esc(c.relation)}）</td></tr>
+      <tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}</td></tr>
+      <tr><th scope="row">申請人身分</th><td>${esc(relText(c.relation))}</td></tr>
       <tr><th scope="row">送出日期</th><td>${slash(stampDate(c.createdAt))}</td></tr>
       <tr><th scope="row">送出時間</th><td>${esc(t)}（台灣時間）</td></tr>
       <tr><th scope="row">目前狀態</th><td>${pill(R.famPhase(c), 'warn')}</td></tr>
@@ -186,10 +218,17 @@ function applied({ main, R, M, c, org }){
   bindMailLine(main, c, () => location.reload());
 }
 
+/* 確認頁的出生日期：用民國年填的，同時顯示民國與西元，方便申請人核對（2026/12/12 報告 11） */
+function birthText(v){
+  if (v.bcal !== 'roc' || !isDate(v.birth)) return slash(v.birth);
+  const [y, m, d] = v.birth.split('-').map(Number);
+  return `民國 ${y - 1911} 年 ${m} 月 ${d} 日（${slash(v.birth)}）`;
+}
+
 /* ========== 案件詳情（原型 familyHome） ========== */
 /* 結案說明：行政結案時寫在 closed_text；家屬自己撤回或不同意時依類型顯示 */
 const CLOSED_TEXT = (c, org) => c.closed.text ? c.closed.text : c.closedType === '撤回' ? '機構已停止使用住民的資料，並依保存規則處理。如需重新申請，請來電：' + (org?.phone || '')
-  : c.closedType === '不同意' ? '機構無法進行評估。如果改變心意，請來電：' + (org?.phone || '') : (c.closed.reason || '');
+  : c.closedType === '不同意' ? '機構無法進行評估。如果改變心意，可以按下方「我改變心意，願意同意」，或來電：' + (org?.phone || '') : (c.closed.reason || '');
 const uploadUrl = (c, i) => `documents.html?view=upload&case=${c.id}&item=${i.dbId}`;
 
 function familyTodoRow(R, i, c){
@@ -280,7 +319,9 @@ async function caseHome({ main, R, D, M, c, org, me }){
   const todo = R.activeItems(c).filter(i => R.familyTodo(i, c)), habTodo = R.habitFamTodo(c);
   const phone = esc(org?.phone || '');
   let hero = '';
-  if (c.closed) hero = `<div class="card hero bad"><h2>${esc(c.closed.title)}</h2><p>${esc(CLOSED_TEXT(c, org))}</p></div>`;
+  if (c.closed) hero = `<div class="card hero bad"><h2>${esc(c.closed.title)}</h2><p>${esc(CLOSED_TEXT(c, org))}</p>${
+      c.closedType === '不同意' && !c.archived
+        ? '<div class="row"><button type="button" class="btn primary" id="reopenDeclined">我改變心意，願意同意</button></div>' : ''}</div>`;
   else if (p === '待機構確認') hero = `<div class="card hero warn"><h2>待行政確認</h2><p>本中心已收到您的申請。承辦人會打電話到 <strong>${
       esc(M.phone)}</strong>，確認您的身分和與預計入住者的關係。確認後就能開始上傳文件。</p>${mailLine(c)}</div>`;
   else if (p === '待代理權核實'){ const pi = R.proofItemOf(c); hero = `<div class="card hero warn" id="proofHero"><h2>同意書已提交，待本中心核實代理權</h2><p>簽署身分：${
@@ -364,6 +405,14 @@ async function caseHome({ main, R, D, M, c, org, me }){
       if (error) return '撤回同意失敗：' + errText(error) + '。資料沒有變更，可以再試一次。';
       invalidateModel(); setFlash('已撤回同意'); location.assign(caseUrl(c)); return '';
     } }));
+  /* 2026/12/12 報告 16：按了「我不同意」後可以改回同意。案件重新開啟、回到簽署同意書；不同意的紀錄保留在操作紀錄（資料庫 reopen_declined） */
+  main.querySelector('#reopenDeclined')?.addEventListener('click', () => modal({ title: '改回同意', ok: '重新開啟申請',
+    body: '<p>申請會重新開啟，接著請簽署個人資料同意書，本中心才能收下資料並評估入住。</p><p class="small muted">您之前選擇「不同意」的紀錄會保留在系統中。</p>',
+    onOk: async () => {
+      const { error } = await api.reopenDeclined({ p_case: c.id });
+      if (error) return '重新開啟失敗：' + errText(error);
+      invalidateModel(); setFlash('申請已重新開啟，請簽署個人資料同意書'); location.assign(caseUrl(c, 'consent')); return '';
+    } }));
 }
 
 /* ========== 個人資料同意書 ========== */
@@ -413,7 +462,7 @@ function consentPage({ main, R, c, org }){
     const signer = d.get('signer'), signerName = String(d.get('signerName') || '').trim();
     if (!SIGNER_LABEL[signer]){ serr.textContent = '請選擇簽署身分'; return; } serr.textContent = '';
     if (!d.get('agree')){ err.textContent = '請勾選必要的同意事項'; return; }
-    if (signerName.length < 2){ err.textContent = '請輸入簽署人真實姓名'; return; }
+    if (!personNameOk(signerName)){ err.textContent = '請輸入簽署人真實姓名（至少 2 個字，不能只有數字或符號）'; return; }   // 2026/12/12 報告 7
     const { data, error } = await api.signConsent({ p_case: c.id, p_signer: signer, p_signer_name: signerName, p_agree: true, p_photo:
         !!d.get('photo'), p_emergency: !!d.get('emergency') });
     if (error){ err.textContent = '送出失敗：' + errText(error) + '。尚未完成，請再試一次。'; return; }
@@ -435,9 +484,16 @@ function contactsPage({ main, c, M, org }){
   const ct = c.contacts || [];
   const row = (n, x = {}) => `<fieldset><legend>${n === 0 ? '主要聯絡人' : '第二聯絡人（選填）'}</legend>
     <label class="f"${n === 0 ? ' data-req' : ''}>姓名<input type="text" name="name${n}" maxlength="100" value="${esc(x.name)}"></label>
-    <div class="grid2"><label class="f">和住民的關係<input type="text" name="rel${n}" maxlength="30" value="${esc(x.rel)}" placeholder="例：兒子"></label>
-    <label class="f"${n === 0 ? ' data-req' : ''}>電話<input type="tel" name="phone${n}" maxlength="30" value="${
-        esc(x.phone)}" placeholder="0912-345-678"></label></div></fieldset>`;
+    <div class="grid2" style="align-items:start"><div class="stack" style="gap:6px"><label class="f">和住民的關係<span class="hint">清單上沒有請選「其他」</span>
+      <select name="rel${n}"><option value="">請選擇</option>${
+        CONTACT_RELS.concat('其他').map(r => `<option ${relSel(x.rel) === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label class="f" data-rel-other="${n}" ${relSel(x.rel) === '其他' ? '' : 'hidden'}>請填寫關係<input type="text" name="relOther${n}" maxlength="30" value="${
+          esc(relSel(x.rel) === '其他' ? x.rel : '')}" placeholder="例：鄰居"></label></div>
+    <label class="f"${n === 0 ? ' data-req' : ''}>電話<span class="hint">手機 10 碼，或市話加區碼；分機用 #</span>
+      <input type="tel" name="phone${n}" maxlength="30" inputmode="tel" value="${
+        esc(x.phone)}" placeholder="0912345678"></label></div></fieldset>`;
+  /* 舊資料或申請關係不在選單上（例如「本人」）：有值就歸到「其他」並帶出原文字，沒有值就留空讓申請人選 */
+  function relSel(r){ return !r || r === '本人' ? '' : CONTACT_RELS.includes(r) ? r : '其他'; }
   main.innerHTML = `<div class="narrow">${back(caseUrl(c), '回到首頁')}
   <h1>緊急聯絡人</h1>${purpose('住民發生緊急狀況時，機構會先打給主要聯絡人，聯絡不到再打給第二聯絡人。')}
   <form class="card stack" id="contactForm" novalidate>
@@ -446,12 +502,19 @@ function contactsPage({ main, c, M, org }){
     <button type="submit" class="btn primary big">儲存</button>
   </form>${helpLine(org)}</div>`;
   const form = main.querySelector('#contactForm'), err = main.querySelector('#ctErr');
+  form.addEventListener('change', e => { const m = /^rel(\d)$/.exec(e.target.name || '');
+    if (m) form.querySelector(`[data-rel-other="${m[1]}"]`).hidden = e.target.value !== '其他'; });
   trackDirty(form);
   onSubmit(form, async d => {
-    const list = [0, 1].map(n => ({ name: String(d.get('name' + n) || '').trim(), rel: String(d.get('rel' + n) || '').trim(), phone:
-        String(d.get('phone' + n) || '').trim() }));
+    const relOf = n => { const r = String(d.get('rel' + n) || ''); return r === '其他' ? String(d.get('relOther' + n) || '').trim() : r; };
+    const list = [0, 1].map(n => ({ name: String(d.get('name' + n) || '').trim(), rel: relOf(n), phone: String(d.get('phone' + n) || '').trim() }));
     if (!list[0].name || !list[0].phone){ err.textContent = '請填寫主要聯絡人的姓名和電話'; return; }
-    for (const x of list) if (x.phone && !/^[\d\-+\s()#]{8,}$/.test(x.phone)){ err.textContent = '電話號碼格式不正確'; return; }
+    /* 2026/12/12 報告 6：姓名至少 2 個字、要有中文或英文字（資料庫 contacts_name_fmt 同規則） */
+    for (const x of list) if (x.name && !personNameOk(x.name)){ err.textContent = '聯絡人姓名至少 2 個字，要有中文或英文字'; return; }
+    /* 2026/12/12 報告 8：原本「--------」「12345678」也能存；改成手機 10 碼或市話含區碼（資料庫 contacts_phone_fmt 同規則），訊息直接給範例 */
+    for (const x of list) if (x.phone && !phoneAnyOk(x.phone)){ err.textContent = PHONE_ANY_MSG; return; }
+    for (const n of [0, 1]) if (d.get('rel' + n) === '其他' && !/[A-Za-z\u3400-\u9FFF]/.test(list[n].rel)){ err.textContent = '請填寫和住民的關係'; return; }
+    list.forEach(x => { if (x.phone) x.phone = phoneAnyNorm(x.phone); });
     if (list[1].name && !list[1].phone){ err.textContent = '請填寫第二聯絡人的電話'; return; }
     const { error } = await api.saveContacts({ p_case: c.id, p_contacts: list.filter(y => y.name) });
     if (error){ err.textContent = '儲存失敗：' + errText(error) + '。您填的內容還在，請再試一次。'; return; }

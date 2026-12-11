@@ -1,0 +1,19 @@
+<!--
+  註冊驗證信（中文範本，2026/12/12；角色情境測試報告第 1 項：註冊要先收信驗證）
+  用法：Supabase 後台 → Authentication → Emails → Templates → 「Confirm signup」
+        Subject 填：【康和長照中心】請驗證您的電子郵件
+        Body 整份貼上即可（這段註解不會顯示在信裡）。本機開發由 supabase/config.toml 的 [auth.email.template.confirmation] 讀取。
+  {{ .ConfirmationURL }} 由 Supabase 填入驗證連結；連結有效 1 小時（config.toml otp_expiry）。
+-->
+<div style="font-family:'Microsoft JhengHei','PingFang TC',sans-serif;font-size:16px;line-height:1.7;color:#222;max-width:560px">
+  <h2 style="font-size:20px;margin:0 0 12px">請驗證您的電子郵件</h2>
+  <p>您好：</p>
+  <p>感謝您註冊康和長照中心的入住申請系統。請點下方按鈕完成電子郵件驗證，驗證後即可登入。</p>
+  <p style="margin:24px 0">
+    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#2f6f4f;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold">驗證電子郵件</a>
+  </p>
+  <p style="font-size:14px;color:#555">這個連結 1 小時內有效。按鈕無法點選時，請複製下面的網址貼到瀏覽器：<br>
+    <span style="word-break:break-all">{{ .ConfirmationURL }}</span></p>
+  <p style="font-size:14px;color:#555">如果您沒有註冊過，請直接忽略這封信，帳號不會被啟用。</p>
+  <p style="font-size:13px;color:#888">此信由系統自動寄出，請勿直接回覆。</p>
+</div>

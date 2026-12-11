@@ -338,3 +338,46 @@ test('註冊表單：欄位錯誤逐欄顯示，不清空已填內容（不送�
   await expect(page.locator('.ferr')).toHaveCount(4);
   await expect(page.getByLabel('姓名')).toHaveValue('王小明');
 });
+
+/* ---------- 註冊後等待電子郵件驗證（2026/12/12 使用者決定：原分頁自動繼續；點驗證連結維持自動登入並提示） ----------
+ * 不真的寄信：帳號用管理端建立（email_confirm:false，不寄信），註冊的 signup 回應用 page.route 換成「需要驗證」的結果；
+ * 「使用者在手機點了驗證」用管理端把帳號設成已驗證來模擬。 */
+test.describe('註冊後等待驗證', () => {
+  test('等待畫面：未驗證按繼續會說明；驗證後自動進入首頁並提示', async ({ page }) => {
+    test.setTimeout(60_000);
+    const svc = service(), pw = 'T-' + crypto.randomUUID(), email = `e2e-wait-${Date.now()}@example.com`;
+    const { data, error } = await svc.auth.admin.createUser({ email, password: pw, email_confirm: false,
+      user_metadata: { name: '等待驗證', phone: '0912000444', want: 'family' } });
+    if (error) throw error;
+    try {
+      await page.route('**/auth/v1/signup**', r => r.fulfill({ json: data.user }));
+      await page.goto('/login.html?view=register&portal=applicant');
+      await page.getByLabel('姓名').fill('等待驗證');
+      await page.getByLabel('電子郵件').fill(email);
+      await page.getByLabel('手機號碼').fill('0912000444');
+      await page.locator('input[name=pw]').fill(pw);
+      await page.getByLabel('確認密碼').fill(pw);
+      await page.getByRole('button', { name: '註冊' }).click();
+      await expect(page.locator('main h1')).toHaveText('註冊完成');
+      await page.getByRole('button', { name: '我已完成驗證，繼續' }).click();
+      await expect(page.locator('#waitErr')).toContainText('尚未完成驗證');
+      await expect(page).toHaveURL(/view=register/);
+      /* 在「手機」完成驗證 → 這個分頁 20 秒內自己繼續（不按按鈕） */
+      const u = await svc.auth.admin.updateUserById(data.user.id, { email_confirm: true }); if (u.error) throw u.error;
+      await expect(page).toHaveURL(/dashboard\.html$/, { timeout: 30_000 });
+      await expect(page.locator('#toasts')).toContainText('電子郵件驗證完成');
+    } finally { await svc.auth.admin.deleteUser(data.user.id); }
+  });
+
+  test('點驗證連結：直接登入並顯示「電子郵件驗證完成」', async ({ page, baseURL }) => {
+    const svc = service(), email = `e2e-link-${Date.now()}@example.com`;
+    const { data, error } = await svc.auth.admin.generateLink({ type: 'signup', email, password: 'T-' + crypto.randomUUID(),
+      options: { data: { name: '連結驗證', phone: '0912000555', want: 'family' }, redirectTo: baseURL + '/login.html?view=login&portal=applicant' } });
+    if (error) throw error;
+    try {
+      await page.goto(data.properties.action_link);
+      await expect(page).toHaveURL(/dashboard\.html$/);
+      await expect(page.locator('#toasts')).toContainText('電子郵件驗證完成');
+    } finally { await svc.auth.admin.deleteUser(data.user.id); }
+  });
+});

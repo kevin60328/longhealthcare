@@ -70,14 +70,16 @@ describe('1. 文字長度上限', () => {
 });
 
 describe('2. 入住申請的預計入住日', () => {
-  it('早於今天被擋下；今天與之後可以', async () => {
+  it('早於今天被擋下；2026/12/12 起最早 7 天後（000046）', async () => {
     expect((await apply(fam.db, { p_admit: '2000-01-01' })).error?.message).toMatch(/不能早於今天/);
     expect((await apply(fam.db, { p_admit: futureDate(-1) })).error?.message).toMatch(/不能早於今天/);
-    expect((await apply(fam.db, { p_admit: futureDate(0) })).error).toBeNull();
+    expect((await apply(fam.db, { p_admit: futureDate(0) })).error?.message).toMatch(/最早是 7 天後/);
+    expect((await apply(fam.db, { p_admit: futureDate(7) })).error).toBeNull();
   });
-  it('行政修改入住日不受這個限制（原型沒有規定）', async () => {
+  it('2026/12/12 起行政修改入住日也不能早於今天（客戶決定，000046）；沿用原日期可以', async () => {
     const { data } = await apply(fam.db);
-    expect((await staff.rpc('confirm_case', { p_case: data.case_id, p_called: true, p_chart: '', p_admit: futureDate(-3) })).error).toBeNull();
+    expect((await staff.rpc('confirm_case', { p_case: data.case_id, p_called: true, p_chart: '', p_admit: futureDate(-3) })).error?.message).toMatch(/不能早於今天/);
+    expect((await staff.rpc('confirm_case', { p_case: data.case_id, p_called: true, p_chart: '', p_admit: futureDate() })).error).toBeNull();
   });
 });
 

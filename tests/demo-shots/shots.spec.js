@@ -8,7 +8,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { login, service, env } from '../e2e/helpers.js';
+import { login, service, env, futureDate } from '../e2e/helpers.js';
 
 const OUT = 'demo-shots', PW = 'T-' + crypto.randomUUID(), DOCS = 'reference/sample_docs/';
 mkdirSync(OUT, { recursive: true });
@@ -131,9 +131,11 @@ test('展示腳本截圖', async ({ page }) => {
   await page.getByRole('link', { name: '開始入住申請' }).click();
   await page.getByLabel('預計入住者姓名').fill('劉春梅');
   await page.getByLabel('預計入住者身分證字號').fill(nid('E2'));
-  await page.getByLabel('預計入住者出生日期').fill('1938-03-15');
-  await page.getByLabel('申請人與預計入住者的關係').selectOption('兒子');
-  await page.getByLabel('預計入住日期').fill('2026-12-28');
+  await page.getByLabel('出生年').fill('27');                         // 民國 27 年 = 1938（2026/12/12 報告 11：預設民國年）
+  await page.getByLabel('出生月').selectOption('3');
+  await page.getByLabel('出生日', { exact: true }).selectOption('15');
+  await page.getByLabel('您是預計入住者的什麼人？').selectOption('兒子');
+  await page.getByLabel('預計入住日期').fill(futureDate(20));
   await shot(page, '入住申請表', '申請人為目前帳號；填寫預計入住者姓名、身分證、出生日期、關係、醫院（選填）與預計入住日期。');
   await page.getByRole('button', { name: '下一步：確認申請資料' }).click();
   await expect(page).toHaveURL(/view=preview$/);

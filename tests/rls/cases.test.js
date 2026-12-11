@@ -185,8 +185,9 @@ describe('參訪與保證金、預計入住日、文件需求判斷', () => {
     id = await newCase(fam);
     docs = Object.fromEntries((await service().from('documents').select('id, key').eq('case_id', id)).data.map(d => [d.key, d.id]));
   });
+  /* 2026/12/12：預約日期不能早於今天（migrations/…000045），原本寫死的 2026-12-10 改成今天以後 */
   it('參訪：已預約要有日期；保證金不適用時不能是待繳納；完成時間第一次標示完成時記錄', async () => {
-    const save = extra => staff.rpc('save_visit', { p_case: id, p_needed: '需要', p_status: '已預約', p_date: '2026-12-10', p_time: '14:00', p_note: '', p_dep_app: '適用', p_dep_status: '待繳納', p_dep_note: '', ...extra });
+    const save = extra => staff.rpc('save_visit', { p_case: id, p_needed: '需要', p_status: '已預約', p_date: futureDate(10), p_time: '14:00', p_note: '', p_dep_app: '適用', p_dep_status: '待繳納', p_dep_note: '', ...extra });
     expect((await save({ p_date: null })).error?.message).toMatch(/預定日期/);
     expect((await save({ p_dep_app: '不適用' })).error?.message).toMatch(/保證金不適用/);
     expect((await save()).error).toBeNull();

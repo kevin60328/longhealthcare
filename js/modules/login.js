@@ -20,7 +20,7 @@ import { homeOf } from '../permissions.js';
 import { mountShell } from '../navigation.js';
 import { getOrg } from './services/org.js';
 import { esc, helpLine, fieldErr, onSubmit, decorateRequired, errText, setFlash, showFlash, installErrorHandler } from '../ui.js';
-import { ROLE_NAME, pwOk, PW_HINT, emailOk, phoneMsg, phoneNorm, portalMismatch } from './rules/account.js';
+import { ROLE_NAME, pwOk, PW_HINT, emailOk, phoneMsg, phoneNorm, phoneValid, portalMismatch, personNameOk } from './rules/account.js';
 
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || '';
@@ -30,6 +30,8 @@ const PORTAL_NAME = { applicant: '一般申請人', staff: '機構工作人員' 
 
 const main = document.getElementById('main');
 let org = null, me = null, session = null;
+/* 從註冊驗證信的連結回來（網址 #…&type=signup，supabase-js 讀完會清掉，所以先記下）：登入後顯示「電子郵件驗證完成」（2026/12/12 使用者決定 A：維持自動登入） */
+const fromSignupLink = new URLSearchParams(location.hash.slice(1)).get('type') === 'signup';
 let recoveryError = '';     // 重設連結無效或過期的原因（handleRecoveryLink 設定）；要在 init() 執行前宣告
 
 /* 同一頁內換畫面時保留 next */
@@ -61,7 +63,10 @@ async function init(){
   showFlash();
 
   /* 已經登入的人打開入口、登入、註冊、忘記密碼畫面：直接帶去該去的地方 */
-  if (session && me && ['', 'login', 'register', 'forgot'].includes(view)) return location.replace(afterLoginUrl(me, next));
+  if (session && me && ['', 'login', 'register', 'forgot'].includes(view)){
+    if (fromSignupLink) setFlash(me.status === '待審核' ? '電子郵件驗證完成，等待系統管理員審核' : '電子郵件驗證完成');
+    return location.replace(afterLoginUrl(me, next));
+  }
   /* 需要登入的畫面 */
   if (['password', 'pending'].includes(view) && !(session && me)) return location.replace(loginUrl());
   if (view === 'pending' && me.status === '啟用') return location.replace(afterLoginUrl(me, next));
@@ -147,7 +152,7 @@ function viewRegister(){
       <label class="f" data-req>電子郵件<span class="hint">用來登入系統${
           staff ? '' : '，也是申請確認通知的收件信箱'}</span><input type="email" name="email" autocomplete="email"></label>
       <label class="f" data-req>手機號碼<span class="hint">${
-          staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}，例：0912-345-678</span><input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="0912-345-678"></label>
+          staff ? '機構聯絡用' : '機構承辦人確認身分時會打這支電話'}。直接輸入 10 碼數字即可，例：0912345678</span><input type="tel" name="phone" maxlength="30" autocomplete="tel" inputmode="tel" placeholder="0912345678"></label>
       <label class="f" data-req>密碼<span class="hint">${PW_HINT}</span><input type="password" name="pw" autocomplete="new-password"></label>
       <label class="f" data-req>確認密碼<span class="hint">再輸入一次密碼</span><input type="password" name="pw2" autocomplete="new-password"></label>
       <p class="small muted" style="margin:0">如果系統寄出驗證信，請先到信箱點驗證連結，再回來登入。</p>
@@ -156,6 +161,9 @@ function viewRegister(){
       <p class="small">已經有帳號？<a class="link" href="${link({ view: 'login', portal: portal || 'applicant' })}">回到登入</a></p>
     </form></div>`;
   const form = main.querySelector('#regForm'), err = main.querySelector('#regErr');
+  /* 2026/12/12 報告 2：不用自己打減號，離開欄位時自動排成 0912-345-678（全形數字也會轉成半形） */
+  const phoneIn = form.querySelector('[name=phone]');
+  phoneIn.addEventListener('blur', () => { if (phoneValid(phoneIn.value)) phoneIn.value = phoneNorm(phoneIn.value); });
   onSubmit(form, async d => {
     const name = String(d.get('name') || '').trim(), email = String(d.get('email') || '').trim().toLowerCase(), phone = String(d.get('phone') || '').trim();
     const pw = String(d.get('pw') || ''), pw2 = String(d.get('pw2') || ''), want = staff ? String(d.get('want') || '') : 'family';
@@ -163,7 +171,7 @@ function viewRegister(){
     const errs = [];
     const chk = (k, msg) => { fieldErr(form, k, msg); if (msg) errs.push(msg); };
     if (staff) chk('want', ['staff', 'nurse', 'care'].includes(want) ? '' : '請選擇申請的角色');
-    chk('name', name ? '' : '請填寫姓名');
+    chk('name', !name ? '請填寫姓名' : personNameOk(name) ? '' : '姓名至少 2 個字，要有中文或英文字');   // 2026/12/12 報告 6（資料庫 profiles_name_fmt）
     chk('email', !email ? '請填寫電子郵件' : emailOk(email) ? '' : '電子郵件格式不正確（只能使用英文字母、數字與 . _ + -）');
     chk('phone', phoneMsg(phone));
     chk('pw', !pw ? '請設定密碼' : pwOk(pw) ? '' : '密碼' + PW_HINT);
@@ -188,11 +196,64 @@ function viewRegister(){
     }
     /* 需要電子郵件驗證：帳號已建立，請使用者去收信 */
     main.innerHTML = `<div class="auth stack"><div class="card hero ok stack"><h1>${staff ? '申請已送出' : '註冊完成'}</h1>
-      <p>系統已寄出驗證信到 <strong>${esc(email)}</strong>。請到信箱點驗證連結，再回來登入。</p>
+      <p>系統已寄出驗證信到 <strong>${esc(email)}</strong>。請到信箱點驗證連結。</p>
       ${staff ? '<p>驗證完成後，還需要系統管理員核准角色才能使用。</p>' : ''}
+      <p class="small muted">用手機收信也可以：驗證完成後，這個畫面會自動繼續；沒有自動繼續時，請按下方「我已完成驗證，繼續」。</p>
       <p class="small muted">沒有收到信？請檢查垃圾郵件，或聯絡機構。</p>
-      <a class="btn primary" href="${link({ view: 'login', portal: staff ? 'staff' : 'applicant' })}">回到登入</a></div>${helpLine(org)}</div>`;
+      <div class="err" id="waitErr" role="alert"></div>
+      <div class="row">
+        <button type="button" class="btn primary" id="waitGo">我已完成驗證，繼續</button>
+        <a class="btn" href="${link({ view: 'login', portal: staff ? 'staff' : 'applicant' })}">回到登入</a></div></div>${helpLine(org)}</div>`;
+    waitForConfirm(email, pw, main.querySelector('#waitErr'), main.querySelector('#waitGo'));
   });
+}
+
+/* 等待電子郵件驗證（2026/12/12 使用者決定）：驗證完成後，原本註冊的分頁自動進入首頁，不用再輸入一次帳號密碼。
+ * 驗證狀態記在 Supabase 伺服器上，所以用手機點驗證連結也偵測得到：用剛才輸入的帳號密碼試登入，還沒驗證時 Supabase 回 email_not_confirmed。
+ * 什麼時候檢查：
+ *   1. 同一個瀏覽器的其他分頁點了驗證連結（登入資料寫進 localStorage，這裡收到 storage 事件）→ 立刻
+ *   2. 這個分頁顯示在畫面上時每 20 秒一次，10 分鐘後停止（Supabase 登入次數限制約每 5 分鐘 30 次，這樣只用一半）
+ *   3. 從別的分頁、視窗或休眠切回這個分頁時 → 立刻一次
+ *   4. 按「我已完成驗證，繼續」
+ * 密碼只留在這個分頁的記憶體（這個函式的變數），不寫進瀏覽器儲存空間；離開或重新整理就沒有了，這時請用「回到登入」。 */
+function waitForConfirm(email, pw, err, btn){
+  const EVERY = 20_000, STOP_AFTER = 10 * 60_000, started = Date.now();
+  let busy = false, done = false;
+  const check = async (byUser) => {
+    if (busy || done) return;
+    busy = true;
+    try {
+      /* 同一個瀏覽器已經由驗證連結登入：直接用那份登入資料 */
+      let user = (await getSession())?.user;
+      if (!user){
+        const { data, error } = await api.signIn(email, pw);
+        if (error){
+          if (byUser) err.textContent = error.code === 'email_not_confirmed' || /Email not confirmed/i.test(error.message)
+            ? '尚未完成驗證，請先到信箱點驗證連結，再按一次這個按鈕。' : signInError(error);
+          return;                                  // 自動檢查失敗不顯示訊息，下次再試
+        }
+        user = data.user;
+      }
+      done = true; stop();
+      const profile = await loadProfile(user.id).catch(() => null);
+      if (profile?.status === '啟用'){ const r = await api.recordLogin(); if (r.error) console.warn('最後登入時間沒有記錄', r.error); }
+      setFlash(profile?.status === '待審核' ? '電子郵件驗證完成，等待系統管理員審核' : '電子郵件驗證完成');
+      location.replace(profile ? afterLoginUrl(profile, next) : homeOf({ role: 'family' }));
+    } catch (e){
+      if (byUser) err.textContent = '無法確認驗證狀態：' + errText(e);
+    } finally { busy = false; }
+  };
+  const tick = () => {
+    if (Date.now() - started > STOP_AFTER){ clearInterval(timer); return; }
+    if (document.visibilityState === 'visible') check(false);
+  };
+  const onVisible = () => { if (document.visibilityState === 'visible') check(false); };
+  const onStorage = e => { if (e.key && e.key.startsWith('sb-') && e.newValue) check(false); };
+  const timer = setInterval(tick, EVERY);
+  const stop = () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('storage', onStorage); };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('storage', onStorage);
+  btn.addEventListener('click', () => { err.textContent = ''; check(true); });
 }
 
 function signUpError(e){
