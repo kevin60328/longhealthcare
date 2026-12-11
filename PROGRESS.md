@@ -399,7 +399,7 @@ Supabase 後台已設定（2026/11/21）：Confirm email 關閉、密碼至少 8
 35. **客戶回饋：申請人關係寫法、頁尾測試環境文字（2026/12/12，使用者決定；尚未 commit、尚未上線）**
    - 關係：客戶反映只寫「兒子」看不出是誰的兒子。使用者決定選項與資料庫的值都不變，只改問法與顯示：申請表改問「您是預計入住者的什麼人？」；確認頁、送出頁、我的申請紀錄、行政確認頁、案件列表、護理住民資料、測試資料頁一律顯示「入住者的兒子」（本人申請顯示「本人申請」）。共用函式 relText（js/modules/rules/names.js）。
    - **還沒改的一處**：行政工作清單展開後的待辦說明「申請人 王小明（兒子）」寫在 rules/core.js（規定不能改 core.js）。2026/12/12 使用者決定**先不改**，維持「（兒子）」。
-   - 頁尾：「目前為測試環境：資料存放於 Supabase 測試專案…」不顯示。.env、.env.example 的 VITE_ENV_NOTE 留空；js/navigation.js 沒有文字時隱藏整個頁尾。**線上網站要另外到 Netlify 後台把 VITE_ENV_NOTE 清空**，下次部署才會生效。
+   - 頁尾：「目前為測試環境：資料存放於 Supabase 測試專案…」不顯示。.env、.env.example 的 VITE_ENV_NOTE 留空；js/navigation.js 沒有文字時隱藏整個頁尾。2026/12/12 使用者已在 Netlify 後台（Manage → Keys and secrets）刪除 VITE_ENV_NOTE，重新部署後線上頁尾不再顯示。
    - 順手修正：Edge Function 共用副本 model-build.js 在 12/09 切換分支時被轉成 CRLF，functions-sync 測試失敗；npm run functions:sync 重新同步（內容不變）。
    - 測試（實際執行）：ESLint 0；單元 1100（新增 names.test.js 3 項）；E2E writes/application 7 過、shell.spec 11 過；截圖確認申請表、確認頁、送出頁、我的申請紀錄、行政確認頁、行政工作清單（頁尾已消失）。
 36. **情境測試報告中「不用客戶決定」的 10 項修正＋醫院欄位（2026/12/12，使用者決定；尚未 commit、尚未上線）**
