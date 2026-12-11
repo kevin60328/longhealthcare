@@ -252,6 +252,15 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# 中文信件範本（2026/12/12）。這裡只影響本機 Supabase；雲端測試專案要到後台 Emails → Templates 貼上同樣內容。
+[auth.email.template.confirmation]
+subject = "【康和長照中心】請驗證您的電子郵件"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "【康和長照中心】重設密碼"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

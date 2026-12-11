@@ -3,14 +3,16 @@ import { test, expect } from '@playwright/test';
 
 const PROTECTED = ['dashboard', 'application', 'cases', 'documents', 'assessment', 'care-summary', 'settings'];
 
-test('login.html 能開啟，有機構名稱、兩個入口與頁尾', async ({ page }) => {
+test('login.html 能開啟，有機構名稱、兩個入口；頁尾只在有設定環境說明時顯示', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/login.html');
   await expect(page.locator('#top .brand')).toHaveText('康和長照中心');
   await expect(page.getByRole('link', { name: /一般申請人/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /機構工作人員/ })).toBeVisible();
-  await expect(page.locator('#siteFoot')).not.toBeEmpty();
+  /* 2026/12/12 使用者決定頁尾不顯示環境說明（VITE_ENV_NOTE 留空）：沒有文字時整個頁尾隱藏 */
+  const note = await page.locator('#siteFoot').textContent();
+  if (note) await expect(page.locator('#siteFoot')).toBeVisible(); else await expect(page.locator('#siteFoot')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

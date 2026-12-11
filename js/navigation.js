@@ -140,7 +140,8 @@ export function mountShell(opts = {}){
   });
   document.addEventListener('click', e => { if (fsOpen && !top.contains(e.target)){ fsOpen = false; draw(); } });
   const foot = document.getElementById('siteFoot');
-  if (foot) foot.textContent = CONFIG.envNote;
+  /* 頁尾環境說明（HANDOFF 15-1）：2026/12/12 使用者決定不顯示，VITE_ENV_NOTE 留空；留空時隱藏整個頁尾，不留空白 */
+  if (foot){ foot.textContent = CONFIG.envNote; foot.hidden = !CONFIG.envNote; }
   return {
     main: document.getElementById('main'),
     setBadges(b){ state.badges = b || {}; draw(); },

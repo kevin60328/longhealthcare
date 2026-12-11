@@ -204,7 +204,7 @@ describe('正規化後的資料關聯（資料庫強制）', () => {
     expect(error?.code).toBe('23503');   // foreign_key_violation
   });
   it('代理權證明必須指向存在的文件', async () => {
-    const { error } = await svc().from('consents').insert({ case_id: tmp.id, ver: 1, signer_type: '監護人', signer_name: 'x', signed_by: ID.family3, state: '待代理權核實', proof_document_id: '00000000-0000-0000-0000-000000000000' });
+    const { error } = await svc().from('consents').insert({ case_id: tmp.id, ver: 1, signer_type: '監護人', signer_name: '王小明', signed_by: ID.family3, state: '待代理權核實', proof_document_id: '00000000-0000-0000-0000-000000000000' });
     expect(error?.code).toBe('23503');
   });
   it('習慣卡初審必須對應存在的提交版本', async () => {
@@ -258,7 +258,7 @@ describe('跨案件的關聯一致性（資料庫強制）', () => {
   afterAll(async () => { await A.remove(); await B.remove(); });
 
   it('代理權證明不能指向別的案件的文件', async () => {
-    const { error } = await service().from('consents').insert({ case_id: A.id, ver: 1, signer_type: '監護人', signer_name: 'x', signed_by: ID.family3, state: '待代理權核實', proof_document_id: docB.relProof });
+    const { error } = await service().from('consents').insert({ case_id: A.id, ver: 1, signer_type: '監護人', signer_name: '王小明', signed_by: ID.family3, state: '待代理權核實', proof_document_id: docB.relProof });
     expect(error?.code).toBe('23503');
   });
   it('診斷的來源文件不能是別的案件的文件', async () => {

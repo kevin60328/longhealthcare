@@ -77,17 +77,22 @@ test('行政從工作清單確認申請 → 護理分配 → 行政登錄參訪 
   await page.locator('#vSt').selectOption('已預約');
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.locator('#merr')).toHaveText('已預約時請填寫預定日期');
-  await page.locator('#vDate').fill('2026-12-05');
+  /* 2026/12/12：預約的參訪日期不能早於今天（報告 13），先試過去日期被擋，再改成今天以後 */
+  await page.locator('#vDate').fill('2001-01-01');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('#merr')).toHaveText('預約的參訪日期不能早於今天');
+  const vd = futureDate(5), vdSlash = vd.replace(/-/g, '/');
+  await page.locator('#vDate').fill(vd);
   await page.locator('#vTime').fill('10:30');
   await page.getByRole('button', { name: '儲存' }).click();
-  await expect(page.locator('#visitCard')).toContainText('2026/12/05 10:30');
+  await expect(page.locator('#visitCard')).toContainText(vdSlash + ' 10:30');
   await expect(page.locator('#timeline')).toContainText('護理案件已分配');
 
   /* 家屬看到參訪預約 */
   await page.getByRole('button', { name: '登出' }).click();
   await login(page, f.email, { portal: 'applicant', password: PW });
   await page.goto(`/application.html?case=${f.caseId}`);
-  await expect(page.locator('main')).toContainText('參訪預約：2026/12/05 10:30（已預約）');
+  await expect(page.locator('main')).toContainText(`參訪預約：${vdSlash} 10:30（已預約）`);
 });
 
 test('協調（待協調 → 協調完成可以收治）→ 記錄簽約 → 結案', async ({ page }) => {

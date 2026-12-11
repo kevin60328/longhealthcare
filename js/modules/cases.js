@@ -13,11 +13,14 @@
  * 補件 Email 通知區塊（原型 reqMailCard）與 documents.html?view=mail 共用 mail-ui.js。 */
 import { bootPage } from '../page.js';
 import * as api from './services/cases-api.js';
-import { loadModel, invalidateModel } from './services/model.js';
+import { loadModel, invalidateModel, todayTW } from './services/model.js';
 import { esc, pill, toast, modal, purpose, errText, setFlash, tabsHtml, bindTabs } from '../ui.js';
 import { timelineCard } from './family-ui.js';
 import { reqMailCard, bindReqMailCard } from './mail-ui.js';
 import { TONE, PHASE_TONE, ASSIGN_TONE, NEED_TONE, CATS, SIGNER_LABEL, PASS, slash, md, uiT, stampDate, isDate } from './rules/core.js';
+import { relText } from './rules/names.js';
+import { chartOk } from './rules/account.js';
+import { ageOn, WARN_AGE } from './rules/apply-rules.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
 const back = (href, text) => `<a class="back" href="${href}">← ${esc(text)}</a>`;
@@ -64,7 +67,7 @@ function listPage({ main, D, R }){
   };
   const rows = () => all.filter(matches).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0)).map(c => `<tr><td class="mono">${
       esc(c.no)}</td><td>${esc(c.patient.name)}</td><td>${esc(R.accName(c.familyId))}<br><span class="small muted">${
-      esc(c.relation)}</span></td><td>${c.nurseId ? esc(R.accName(c.nurseId)) : pill(R.assignState(c), ASSIGN_TONE[R.assignState(c)])}</td><td>${
+      esc(relText(c.relation))}</span></td><td>${c.nurseId ? esc(R.accName(c.nurseId)) : pill(R.assignState(c), ASSIGN_TONE[R.assignState(c)])}</td><td>${
       slash(c.plannedAdmit)}</td><td>${c.archived ? pill('已封存', 'mute') : pill(R.phase(c), PHASE_TONE[R.phase(c)])}</td><td><a class="btn sm" href="${
       c.linkStatus === '待確認' && !c.closed ? `cases.html?view=confirm&case=${
       c.id}` : caseUrl(c.id)}">查看</a></td></tr>`).join('') || '<tr><td colspan="7" class="empty">沒有符合條件的案件</td></tr>';
@@ -87,6 +90,17 @@ function listPage({ main, D, R }){
   });
 }
 
+/* 2026/12/12 報告 3：不設 65 歲下限（長照 2.0 也服務 55 歲以上原住民、50 歲以上失智者與失能身障者），
+ * 未滿 50 歲時提醒行政確認是否符合收住對象；只提醒、不擋 */
+function ageNote(c){
+  if (!isDate(c.patient.birth)) return '';
+  const a = ageOn(c.patient.birth, todayTW());
+  return a < WARN_AGE ? `<div class="notice warn" style="margin-bottom:12px">
+    <strong>請留意年齡：</strong>預計入住者目前 ${a} 歲（未滿 ${WARN_AGE} 歲）。請確認是否符合本中心的收住對象。</div>` : '';
+}
+/* 2026/12/12 報告 9：行政修改預計入住日不能早於今天（日期沒變不檢查）；補登過去的資料請系統管理員處理。資料庫 cases_admit_guard 同樣檢查 */
+const admitPastMsg = (v, old) => v !== old && v < todayTW() ? '預計入住日不能早於今天。補登過去的入住資料請聯絡系統管理員' : '';
+
 /* ========== 確認新申請（原型 staffApply） ========== */
 async function confirmPage({ main, R, c, me }){
   const fam = R.acct(c.familyId) || {}, cf = (await conflictsOf(c.id))[me.id] || '';
@@ -95,11 +109,13 @@ async function confirmPage({ main, R, c, me }){
   ${purpose('請打電話給申請人，確認對方的身分和與預計入住者的關係。確認後轉交護理部門，由具案件分配權限的護理人員安排主責護理師；申請人可以先簽署同意書和上傳文件。')}
   ${cf ? `<div class="notice bad" style="margin-bottom:12px"><strong>請由其他同仁處理：</strong>${esc(cf)}。為避免自行核准，您不能確認這份申請。<br><span class="small">${
       esc(note)}</span></div>` : ''}
+  ${ageNote(c)}
   <div class="grid2">
     <div class="card"><h2>申請資料</h2><table><tbody>
       <tr><th scope="row">預計入住者</th><td>${esc(c.patient.name)}</td></tr><tr><th scope="row">身分證</th><td class="mono">${
-          esc(c.patient.nid)}</td></tr><tr><th scope="row">出生日期</th><td>${slash(c.patient.birth)}</td></tr>
-      <tr><th scope="row">申請人</th><td>${esc(fam.name)}（${esc(c.relation)}）</td></tr><tr><th scope="row">電話</th><td class="mono">${
+          esc(c.patient.nid)}</td></tr><tr><th scope="row">出生日期</th><td>${
+          slash(c.patient.birth)}${isDate(c.patient.birth) ? `（${ageOn(c.patient.birth, todayTW())} 歲）` : ''}</td></tr>
+      <tr><th scope="row">申請人</th><td>${esc(fam.name)}（${esc(relText(c.relation))}）</td></tr><tr><th scope="row">電話</th><td class="mono">${
           esc(fam.phone)}</td></tr><tr><th scope="row">電子郵件</th><td>${esc(fam.email)}</td></tr>
       <tr><th scope="row">醫院</th><td>${esc(c.hospital || '—')}</td></tr><tr><th scope="row">希望入住</th><td>${
           slash(c.plannedAdmit)}</td></tr><tr><th scope="row">申請時間</th><td>${esc(c.createdAt)}</td></tr>
@@ -107,7 +123,7 @@ async function confirmPage({ main, R, c, me }){
     <form class="card stack" id="applyConfirm" novalidate>
       <h2>確認結果</h2>
       <label class="choice" data-req><input type="checkbox" name="called"><span>已電話聯繫申請人，確認身分與關係無誤</span></label>
-      <label class="f">病歷號（醫院病歷號，可之後補）<input type="text" name="chart" value="${esc(c.patient.chart || '')}"></label>
+      <label class="f">病歷號（醫院病歷號，可之後補）<span class="hint">英文字母、數字與減號</span><input type="text" name="chart" maxlength="50" value="${esc(c.patient.chart || '')}"></label>
       <label class="f" data-req>預計入住日<input type="date" name="admit" value="${esc(c.plannedAdmit)}"></label>
       <p class="small muted" style="margin:0">主責護理師由護理部門具案件分配權限的人員安排，行政不直接指派。</p>
       <div class="err" id="acErr" role="alert"></div>
@@ -121,6 +137,8 @@ async function confirmPage({ main, R, c, me }){
     if (cf){ err.textContent = '請由其他同仁處理：' + cf + '。' + note; return; }
     if (!d.get('called')){ err.textContent = '請先電話確認申請人身分與關係'; return; }
     if (!isDate(d.get('admit'))){ err.textContent = '請填寫預計入住日'; return; }
+    { const m = admitPastMsg(d.get('admit'), c.plannedAdmit); if (m){ err.textContent = m; return; } }
+    if (!chartOk(d.get('chart'))){ err.textContent = '病歷號只能有英文字母、數字與減號'; return; }   // 2026/12/12 報告 15（資料庫 residents_chart_no_fmt）
     btn.disabled = true;
     const { error } = await api.confirmCase({ p_case: c.id, p_called: true, p_chart: String(d.get('chart') || ''), p_admit: d.get('admit') });
     btn.disabled = false;
@@ -232,7 +250,7 @@ async function casePage({ main, R, D, M, c }){
      需要行政處理的提示（記錄簽約、協調、代理權核實）留在分頁上方，一進來就看得到 */''}
   ${tabsHtml('case', [{ id: 'basic', label: '基本資料', html: `<div class="stack">
     <div class="card"><h2>基本資料</h2><div class="tbl-wrap"><table><tbody>
-      <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(c.relation)}）<br><span class="small mono">${
+      <tr><th scope="row">申請人</th><td>${esc(R.accName(c.familyId))}（${esc(relText(c.relation))}）<br><span class="small mono">${
           esc((R.acct(c.familyId) || {}).phone || '')}</span></td></tr>
       <tr><th scope="row">護理分配</th><td id="assignInfo">${assignHtml(R, c)}</td></tr>
       <tr><th scope="row">入住契約</th><td>${R.contractSigned(c) ? '已簽約（' + esc(c.signedAt) + '）' : '尚未簽約'}</td></tr>
@@ -300,6 +318,7 @@ function bindCase(main, R, c){
   /* 預計入住日 */
   main.querySelector('#admitSave')?.addEventListener('click', async e => {
     const v = main.querySelector('#admitEdit').value; if (!isDate(v)){ toast('請輸入正確日期'); return; }
+    { const m = admitPastMsg(v, c.plannedAdmit); if (m){ toast(m); return; } }
     e.currentTarget.disabled = true;
     const { error } = await api.updateAdmit({ p_case: c.id, p_date: v, p_expired: expiredWith(R, c, v) });
     e.currentTarget.disabled = false;
@@ -356,6 +375,8 @@ function coordModal(R, c, r){
     body: '<label class="f">新的預計入住日<input type="date" id="coDate"></label><label class="f" data-req>原因<textarea id="coNote"></textarea></label><p class="small muted">延後後，護理師需要重新評估；有效期限的文件會依新日期重新檢查。</p>',
     onOk: async host => { const d = host.querySelector('#coDate').value, n = host.querySelector('#coNote').value.trim();
       if (!isDate(d)) return '請選擇新的日期'; if (!n) return '請填寫原因';
+      if (d < todayTW()) return '新的預計入住日不能早於今天';
+      if (c.plannedAdmit && d <= c.plannedAdmit) return `延後的日期要晚於目前的預計入住日（${slash(c.plannedAdmit)}）`;   // 2026/12/12 報告 9（資料庫 coordinate 同樣檢查）
       const e = await call({ p_note: n, p_date: d, p_expired: expiredWith(R, c, d) }); if (e) return '延後入住日失敗：' + errText(e) + '。資料沒有變更，可以再試一次。';
       done('已延後，已交回護理師重新評估'); return ''; } });
 }
@@ -376,6 +397,9 @@ function visitModal(c){
     onOk: async host => {
       const g = id => host.querySelector('#' + id).value;
       if (g('vSt') === '已預約' && !isDate(g('vDate'))) return '已預約時請填寫預定日期';
+      /* 2026/12/12 報告 13（資料庫 save_visit 同規則）：不需要參訪就不會有預約或完成；新設定或改日期的預約不能早於今天 */
+      if (g('vNeed') === '不需要' && ['已預約', '已完成'].includes(g('vSt'))) return '選「不需要參訪」時，參訪狀態請選「未安排」或「已取消」';
+      if (g('vSt') === '已預約' && g('vDate') < todayTW() && (v.status !== '已預約' || v.date !== g('vDate'))) return '預約的參訪日期不能早於今天';
       if (g('dApp') === '不適用' && ['待繳納', '已登錄繳納紀錄'].includes(g('dSt'))) return '保證金不適用時，狀態請選「不適用」或「未確認」';
       const { error } = await api.saveVisit({ p_case: c.id, p_needed: g('vNeed'), p_status: g('vSt'), p_date: g('vDate') || null, p_time:
           g('vTime') || null, p_note: g('vNote'),
