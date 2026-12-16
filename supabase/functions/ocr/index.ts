@@ -32,9 +32,11 @@ const STEP: Record<string, string[]> = { date: ['初步符合', '疑似過期'],
 const ABSENT_VALS = ['文件未記載', '未提供', '未知', '報告未列此項結果', '報告內未包含'];
 /* 護理核對模式要擷取的欄位（原型 ocrDefs）：核對欄位＋效期文件的檢查日期 */
 const ocrDefs = (it: any) => fieldDefs(it).concat(it.validDays ? [{ k: 'date', label: '檢查日期', type: 'date' }] : []);
-/* 原型 ACT.ocr 的提示文字（逐字沿用） */
+/* 原型 ACT.ocr 的提示文字（逐字沿用）。
+ * 2026/12/12 OCR 測試：病摘有 5 筆診斷，AI 只回第 1 筆（欄名「主要診斷」被當成只要一筆），所以 dxlist 欄位加註「全部列出、每行一筆」 */
+const DX_HINT = '（列出文件上全部的診斷，每行一筆，有 ICD 代碼就一起抄；不要只寫第一筆）';
 function reviewPrompt(it: any){
-  const keys = ocrDefs(it).map((d: any) => `"${d.k}"：${d.label}${d.type === 'date' ? '（西元 YYYY-MM-DD）' : ''}${d.choice ? `（只能填：${d.quick.filter((q: string) => !ABSENT_VALS.includes(q)).join('／')}）` : ''}${d.type === 'labs' ? '（每行一項：項目｜數值｜單位｜參考區間｜異常 H/L/無/未判讀；報告只有文字判讀時寫「文字判讀：原文」）' : ''}`).join('\n');
+  const keys = ocrDefs(it).map((d: any) => `"${d.k}"：${d.label}${d.type === 'date' ? '（西元 YYYY-MM-DD）' : ''}${d.choice ? `（只能填：${d.quick.filter((q: string) => !ABSENT_VALS.includes(q)).join('／')}）` : ''}${d.type === 'dxlist' ? DX_HINT : ''}${d.type === 'labs' ? '（每行一項：項目｜數值｜單位｜參考區間｜異常 H/L/無/未判讀；報告只有文字判讀時寫「文字判讀：原文」）' : ''}`).join('\n');
   return `你是台灣長照機構的文件辨識助手。圖片是一份「${it.name}」。請只依圖片上看得到的文字擷取下列欄位，回傳一個 JSON 物件，鍵名如下：
 ${keys}
 規則：

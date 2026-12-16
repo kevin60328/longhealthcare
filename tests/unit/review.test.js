@@ -27,6 +27,20 @@ const LABS = ['Hb｜11.2｜g/dL｜12–16｜L', 'WBC|6800|/uL|4000-10000', '文�
 const DX = ['腦中風後遺症（右側上肢無力）、高血壓、第二型糖尿病', '1. 高血壓 2. 糖尿病', '高血壓\n糖尿病；失智症,骨折', '文件未記載', '', '單一診斷'];
 
 describe('檢驗數值格式（parseLabRows）', () => { for (const t of LABS) it(JSON.stringify(t), () => expect(N.parseLabRows(t)).toEqual(O.parseLabRows(t))); });
+/* 2026/12/12 新增（原型沒有）：「項目｜文字判讀：原文」保留項目名稱；文字空白要擋下 */
+describe('檢驗格式：項目｜文字判讀（2026/12/12）', () => {
+  it('CT／心電圖', () => expect(N.parseLabRows('腦部電腦斷層（Brain CT）｜文字判讀：右側陳舊性梗塞。\n心電圖|文字判讀: 竇性心律').rows)
+    .toEqual([{ name: '腦部電腦斷層（Brain CT）', text: '右側陳舊性梗塞。' }, { name: '心電圖', text: '竇性心律' }]));
+  it('後面多餘的空欄與未判讀去掉', () => expect(N.parseLabRows('阿米巴痢疾｜文字判讀：見糞便檢驗報告｜｜｜未判讀')).toEqual({ rows: [{ name: '阿米巴痢疾', text: '見糞便檢驗報告' }], bad: [] }));
+  it('文字空白擋下', () => expect(N.parseLabRows('心電圖｜文字判讀：').bad).toEqual(['心電圖｜文字判讀：']));
+  it('原本格式不受影響', () => expect(N.parseLabRows('文字判讀：正常\nHb｜11.2｜g/dL｜12–16｜L').rows.length).toBe(2));
+});
+describe('AI 診斷一行一筆（dxLines，2026/12/12）', () => {
+  it('編號、空行、重複', () => expect(N.dxLines('1. I69.354 陳舊性腦梗塞\n(2) R13.10 吞嚥困難\n\n3、I10 原發性高血壓\nI10  原發性高血壓\n文件未記載'))
+    .toEqual(['I69.354 陳舊性腦梗塞', 'R13.10 吞嚥困難', 'I10 原發性高血壓']));
+  it('一行內的逗號、頓號不拆；ICD 小數點不被當成編號', () => expect(N.dxLines('糖尿病，控制不佳、併神經病變\n11.9 不是編號開頭')).toEqual(['糖尿病，控制不佳、併神經病變', '11.9 不是編號開頭']));
+  it('空白', () => expect(N.dxLines('')).toEqual([]));
+});
 describe('診斷依標點拆分（dxSplit）與重複判斷（dxKey）', () => {
   for (const t of DX) it(JSON.stringify(t), () => { expect(N.dxSplit(t)).toEqual(O.dxSplit(t)); expect(N.dxKey(t)).toBe(O.dxKey(t)); });
 });

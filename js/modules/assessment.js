@@ -25,7 +25,7 @@ import { fieldDefs } from './rules/fields.js';
 import { relText } from './rules/names.js';
 /* 診斷文字（2026/12/12 報告 19）：至少 2 個字，且要有中文或英文字母（原本只打「.」也能成為已確認診斷） */
 const dxTextOk = t => String(t || '').trim().length >= 2 && /[A-Za-z\u3400-\u9FFF]/.test(t);
-import { ABSENT_VALS, parseLabRows, dxActive, dxRecalc, dxSplit, dxKey, dxDup, fActive, fieldSrc, overallSrc, ICD_RE } from './rules/review.js';
+import { ABSENT_VALS, parseLabRows, dxActive, dxRecalc, dxSplit, dxLines, dxKey, dxDup, fActive, fieldSrc, overallSrc, ICD_RE } from './rules/review.js';
 
 const P = (t, tone) => pill(t, tone || TONE[t] || 'mute');
 const forNurse = uiT;
@@ -340,11 +340,18 @@ function bindResident(main, R, c){
 let S = null;          // 核對狀態（原型 reviewState）：{ id, v, fields, src, aiRun, editSeq, dirty, savedAt, saveError, newerAi }
 let DRAFT = null;      // 資料庫裡這個版本的草稿 { data, at, updatedAt（資料庫的最後儲存時間，儲存時用來檢查衝突） }
 let AI = null;         // 這個版本最近一次成功的 AI 辨識 { fields, run, at }
-/* 診斷欄位初始化（原型 dxInit／dxNormalize） */
+/* 診斷欄位初始化（原型 dxInit／dxNormalize）。
+ * 2026/12/12（PROGRESS 待確認 #24）：OCR 提示改成「每行一筆」後，AI 結果有多行時直接一行一筆待確認，
+ * 免得整段放進單行輸入框換行消失。只依換行拆（不依逗號、頓號，避免把一筆診斷拆壞）；去掉行首編號「1.」「(2)」；重複的只留一筆。
+ * 只有一行時維持原型做法（整段一筆）。每一筆仍要護理逐筆確認。 */
 function dxInit(f, aiVal, run){
   const raw = aiVal == null ? '' : String(aiVal).trim();
   f.raw = raw; f.rawOrig = raw; f.absent = false; f.run = run || null;
-  f.rows = raw && !ABSENT_VALS.includes(raw) ? [{ n: 1, raw, text: raw, state: '待確認', src: `AI 辨識（第 ${
+  const lines = raw && !ABSENT_VALS.includes(raw) ? dxLines(raw) : [];
+  f.rows = lines.length > 1
+    ? lines.map((l, i) => ({ n: i + 1, raw: l, text: l, state: '待確認', src: `AI 辨識（第 ${run || '?'} 次，第 ${i + 1} 行）`, by: null, at: null,
+        hist: [{ act: `AI 帶入（第 ${i + 1} 行，未確認）`, val: l, at: stamp() }] }))
+    : raw && !ABSENT_VALS.includes(raw) ? [{ n: 1, raw, text: raw, state: '待確認', src: `AI 辨識（第 ${
       run || '?'} 次，整段）`, by: null, at: null, hist: [{ act: 'AI 帶入（整段，未確認）', val: raw, at: stamp() }] }] : [];
   return dxRecalc(f);
 }
