@@ -8,8 +8,8 @@ test.describe.configure({ mode: 'serial' });
 let C;
 test.beforeAll(async () => { C = (await service().from('cases').select('id').eq('no', 'T-C').single()).data.id; });
 test.afterAll(async () => {
-  const svc = service(), ids = (await svc.from('care_cards').select('id').eq('case_id', C)).data.map(x => x.id);
-  if (ids.length){ await svc.from('care_card_caregivers').delete().in('card_id', ids); await svc.from('care_cards').delete().in('id', ids); }
+  const svc = service();   // 2026/12/19 摘要卡主鍵改為（案件, 版本）：刪掉這個案件的卡，開放對象跟著刪
+  await svc.from('care_cards').delete().eq('case_id', C);
 });
 
 test('護理審核並開放 → 照服員看到 → 護理停用 → 照服員看到已停用', async ({ page }) => {

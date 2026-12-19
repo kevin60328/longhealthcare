@@ -31,3 +31,9 @@ export function as(email){
 /* 今天之後 N 天的日期（YYYY-MM-DD，台灣時間）。2026/12/07 起入住申請的預計入住日不能早於今天（migrations/…000043），
  * 建立申請時不能再寫死日期，否則過了那天測試就會失敗 */
 export const futureDate = (days = 30) => new Date(Date.now() + 8 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);
+
+/* 指定主責護理師（測試用，配合 service role 寫入 audit_logs）。
+ * 2026/12/18 資料表合併（migration 000048）：分配歷程改成 detail.type＝'分配' 的操作紀錄，資料庫觸發器會檢查護理師並同步 cases.nurse_id。
+ * 用法：await service().from('audit_logs').insert(assignRow({ case_id, nurse_id, by, at, from_nurse_id, reason })) */
+export const assignRow = ({ case_id, nurse_id, by = null, at, from_nurse_id, reason }) => ({ case_id, actor: by, actor_name: '', action: '主責護理師分配紀錄（測試）',
+  family_visible: false, ...(at ? { at } : {}), detail: { type: '分配', nurse_id, ...(from_nurse_id ? { from_nurse_id } : {}), ...(reason ? { reason } : {}) } });

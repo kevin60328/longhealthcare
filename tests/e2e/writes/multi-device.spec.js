@@ -70,8 +70,8 @@ test('兩個分頁改同一區習慣卡：後存的分頁被擋下並說明，�
   await page.getByRole('button', { name: '儲存草稿' }).click();
   await expect(page.locator('#hbErr')).toContainText('已在其他裝置或分頁儲存過');
   await expect(page.locator('[name=call]')).toHaveValue('分頁一');
-  const { data } = await service().from('habit_cards').select('draft').eq('case_id', cid).single();
-  expect(data.draft.call).toBe('分頁二');
+  const { data } = await service().from('cases').select('habit_draft').eq('id', cid).single();   // 2026/12/19 草稿存在 cases.habit_draft
+  expect(data.habit_draft.call).toBe('分頁二');
 });
 
 test('文字超過資料庫上限：顯示中文訊息，不顯示英文的技術訊息', async ({ page }) => {

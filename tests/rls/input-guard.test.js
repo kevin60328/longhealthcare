@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON, PASSWORD, futureDate } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, PASSWORD, futureDate, assignRow } from './helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -135,9 +135,9 @@ describe('4. 兩台裝置同時改同一份草稿', () => {
     expect((await fam.db.rpc('save_habit_section', { p_case: cid, p_sec: 'A', p_vals: { call: '裝置A' }, p_expect: '-infinity' })).error).toBeNull();
     const r = await b.rpc('save_habit_section', { p_case: cid, p_sec: 'A', p_vals: { call: '裝置B' }, p_expect: '-infinity' });
     expect(r.error?.message).toMatch(/其他裝置或分頁儲存過/);
-    const { data: s } = await service().from('habit_card_sections').select('updated_at').eq('case_id', cid).eq('sec', 'A').single();
+    const s = (await service().from('cases').select('habit_sections').eq('id', cid).single()).data.habit_sections.A;   // 2026/12/19 各區修改時間存在 cases.habit_sections
     expect((await b.rpc('save_habit_section', { p_case: cid, p_sec: 'A', p_vals: { call: '裝置B' }, p_expect: s.updated_at })).error).toBeNull();
-    expect((await service().from('habit_cards').select('draft').eq('case_id', cid).single()).data.draft.call).toBe('裝置B');
+    expect((await service().from('cases').select('habit_draft').eq('id', cid).single()).data.habit_draft.call).toBe('裝置B');
     /* 不同分區互不影響 */
     expect((await fam.db.rpc('save_habit_section', { p_case: cid, p_sec: 'D', p_vals: { wake: '06:30' }, p_expect: '-infinity' })).error).toBeNull();
   });
@@ -150,7 +150,7 @@ describe('4. 兩台裝置同時改同一份草稿', () => {
     const nurse = await as('nurse@example.com'), nurse2dev = await device('nurse@example.com', PASSWORD);
     const cid = await readyCase(fam);
     const ids = Object.fromEntries((await service().from('profiles').select('id, email').in('email', ['nurse@example.com', 'staff@example.com'])).data.map(p => [p.email, p.id]));
-    let x = await service().from('case_assignments').insert({ case_id: cid, nurse_id: ids['nurse@example.com'], by: ids['staff@example.com'], at: new Date().toISOString() });
+    let x = await service().from('audit_logs').insert(assignRow({ case_id: cid, nurse_id: ids['nurse@example.com'], by: ids['staff@example.com'], at: new Date().toISOString() }));
     if (x.error) throw x.error;
     const doc = (await service().from('documents').select('id').eq('case_id', cid).eq('key', 'summary').single()).data.id;
     const path = `${cid}/summary/v1-${crypto.randomUUID()}.png`;

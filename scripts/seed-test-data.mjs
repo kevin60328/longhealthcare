@@ -52,7 +52,6 @@ for (const [k, a] of Object.entries(seed)){
 /* ---------- 案件與文件 ---------- */
 /* 每案都有的文件（不含只在需要時加入的代理權證明） */
 const catalog = must(await db.from('doc_catalog').select('*').eq('on_demand', false).order('sort'), '讀取文件清單');
-const parts = must(await db.from('doc_catalog_parts').select('*'), '讀取文件核對項目');
 
 for (const [k, c] of Object.entries(seed)){
   if (!k.startsWith('cases/')) continue;
@@ -63,25 +62,23 @@ for (const [k, c] of Object.entries(seed)){
   /* 住民（以身分證字號區分同一個人；已存在就沿用） */
   const resident = must(await db.from('residents').upsert({ nid: c.patient.nid, name: c.patient.name, birth: c.patient.birth || null, chart_no: c.patient.chart || '' },
     { onConflict: 'nid' }).select('id').single(), `建立住民 ${c.patient.name}`);
-  /* 承辦護理師不能在建立案件時直接指定，要新增分配紀錄（資料庫觸發器會同步 cases.nurse_id） */
+  /* 承辦護理師不能在建立案件時直接指定，要新增分配紀錄（2026/12/18 起是 detail.type＝'分配' 的操作紀錄，資料庫觸發器會同步 cases.nurse_id） */
   const row = must(await db.from('cases').insert({
     no: c.no, family_id: ids[c.familyId], relation: c.relation, resident_id: resident.id,
     flow_mode: c.flowMode, hospital: c.hospital, planned_admit: c.plannedAdmit || null,
     link_status: c.linkStatus, created_at: tw(c.createdAt), updated_at: tw(c.createdAt)
   }).select('id').single(), `建立案件 ${c.no}`);
-  if (c.nurseId) must(await db.from('case_assignments').insert({ case_id: row.id, nurse_id: ids[c.nurseId], by: null, at: null, reason: '舊資料：分配時間未記錄' }), `${c.no} 承辦護理師`);
+  if (c.nurseId) must(await db.from('audit_logs').insert({ case_id: row.id, actor: null, actor_name: '', action: '主責護理師分配紀錄（舊資料轉入）', family_visible: false,
+    at: tw(c.createdAt), detail: { type: '分配', nurse_id: ids[c.nurseId], reason: '舊資料：分配時間未記錄', legacy: true } }), `${c.no} 承辦護理師`);
 
   const items = Object.entries(seed).filter(([ik, it]) => ik.startsWith('items/') && it.caseId === caseKey).map(([, it]) => it);
   const docs = catalog.map(r => {
     const it = items.find(x => x.key === r.key) || {};
     return { case_id: row.id, key: r.key, catalog_key: r.key, cat: r.cat, name: r.name, fam_name: r.fam_name, stage: r.stage, need: r.need, cond: r.cond,
-      valid_days: r.valid_days, medical: r.medical, inst: r.inst, nurse_decides: r.nurse_decides, sort: r.sort,
+      valid_days: r.valid_days, medical: r.medical, inst: r.inst, nurse_decides: r.nurse_decides, sort: r.sort, parts: r.parts,   // 核對項目：建立當時的清單設定（快照）
       cond_met: it.condMet ?? null, created_at: tw(c.createdAt) };
   });
-  const made = must(await db.from('documents').insert(docs).select('id, key'), `建立 ${c.no} 文件`);
-  /* 文件的核對項目：複製建立當時的清單設定（歷史快照） */
-  const partRows = made.flatMap(d => parts.filter(p => p.catalog_key === d.key).map(p => ({ document_id: d.id, k: p.k, name: p.name, need: p.need, sort: p.sort })));
-  if (partRows.length) must(await db.from('document_parts').insert(partRows), `建立 ${c.no} 核對項目`);
+  must(await db.from('documents').insert(docs).select('id, key'), `建立 ${c.no} 文件`);
 
   const famName = seed['accounts/' + c.familyId].name;
   const logs = Object.values(seed).filter(l => l.caseId === caseKey && l.what).map(l => ({
@@ -91,6 +88,6 @@ for (const [k, c] of Object.entries(seed)){
   console.log(`案件 ${c.no}（${c.patient.name}，${c.flowMode}）：${docs.length} 份文件`);
 }
 /* 這是測試專案：開啟「測試資料」功能（settings.html?view=testdata）。正式專案不執行這個腳本，維持 migration 寫入的「否」（HANDOFF 10.10） */
-must(await db.from('system_env').update({ is_test: true }).eq('id', 1), '標示測試環境');
+must(await db.from('org_settings').update({ is_test: true }).eq('id', 1), '標示測試環境');   // 2026/12/18 原 system_env 併入 org_settings
 console.log('已標示為測試環境（測試資料功能可用）');
 console.log('完成');

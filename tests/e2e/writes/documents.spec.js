@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
-import { login, service, env, signIn, futureDate } from '../helpers.js';
+import { login, service, env, signIn, futureDate, assignRow } from '../helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const ID_IMG = 'reference/sample_docs/01_身分證影本_張秀英.png', EXAM_IMG = 'reference/sample_docs/08_體檢報告_張秀英.png';
@@ -196,7 +196,7 @@ test('文件檢視頁：網址參數不能注入 HTML（防 XSS）', async ({ pa
   await signIn(staff, { email: 'staff@example.com', password: env.SEED_PASSWORD });
   await signIn(nurse, { email: 'nurse@example.com', password: env.SEED_PASSWORD });
   const pid = async m => (await service().from('profiles').select('id').eq('email', m).single()).data.id;
-  const a = await service().from('case_assignments').insert({ case_id: k.caseId, nurse_id: await pid('nurse@example.com'), by: await pid('staff@example.com'), at: new Date().toISOString() }); if (a.error) throw a.error;
+  const a = await service().from('audit_logs').insert(assignRow({ case_id: k.caseId, nurse_id: await pid('nurse@example.com'), by: await pid('staff@example.com'), at: new Date().toISOString() })); if (a.error) throw a.error;
   const d = k.docs.meds;
   for (const v of [1, 2]){
     const path = `${k.caseId}/meds/v${v}-${crypto.randomUUID()}.png`;

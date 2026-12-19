@@ -115,7 +115,7 @@ export function buildCase(m, accounts){
   }
 
   /* 摘要卡：已開放的那張是目前的卡，比它新的草稿是修訂中；沒有開放的卡時，最新一張（草稿或已停用）是目前的卡 */
-  const cards = (m.cards || []).map(x => ({ id: x.id, v: x.v, status: x.status, basis: x.basis, by: x.opened_by, at: toStamp(x.opened_at), ts:
+  const cards = (m.cards || []).map(x => ({ v: x.v, status: x.status, basis: x.basis, by: x.opened_by, at: toStamp(x.opened_at), ts:
       toTs(x.opened_at), endAt: toStamp(x.end_at), endNote: x.end_note || '', caregivers: x.caregivers || [], call: x.call || '' }));
   const open = cards.filter(x => x.status === '已開放').slice(-1)[0];
   const live = cards.filter(x => x.status !== '已取代');
@@ -173,7 +173,7 @@ export function buildCase(m, accounts){
         /* 護理逐欄確認的內容存在 medical_facts（每欄一列），這裡組回原型的 fields 物件 */
         fields: v.facts || undefined,
         /* 護理核對完成當時的紀錄（逐欄來源與歷程、整份來源、檢驗數值、病摘逐筆診斷） */
-        review: v.review || undefined, reviewSrc: v.review_src || undefined, labs: v.labs || undefined, dxRows: v.dx_rows || undefined,
+        review: v.review || undefined, reviewSrc: v.review_src || undefined, dxRows: v.dx_rows || undefined,
         supp: v.supp_src != null ? { src: v.supp_src, note: v.supp_note || '', by: v.uploaded_by, at: toStamp(v.uploaded_at) } : undefined,
         fromItem: v.from_document_id ? { id: keyOf[v.from_document_id], v: v.from_version, name: nameOf[v.from_document_id] || '' } : undefined,
         /* 檔案：path 是 Storage 的位置（只有看得到內容的角色才會拿到）；畫面要看檔案時用 open_document_file 取得短時效網址 */

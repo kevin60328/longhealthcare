@@ -17,9 +17,10 @@ export const updateOrgSettings = (params) => supabase().rpc('update_org_settings
 export const allAccounts = () => supabase().from('profiles').select('id, email, name, role, want, status, phone, can_assign_nurse, created_at, last_login_at');
 export const adminUsers = (body) => supabase().functions.invoke('admin-users', { body });
 export const orgSettings = () => supabase().from('org_settings').select('*').eq('id', 1).single();
-export const activeHospitals = () => supabase().from('partner_hospitals').select('name').eq('active', true).order('sort');
+/* 2026/12/18 資料表合併（migration 000048）：合作醫院改存 org_settings.partners、核對項目改存 doc_catalog.parts，改由資料庫函式讀取（回傳欄位相同） */
+export const activeHospitals = () => supabase().rpc('active_hospitals');
 export const regularCatalog = () => supabase().from('doc_catalog').select('*').eq('on_demand', false).order('sort');
-export const catalogParts = () => supabase().from('doc_catalog_parts').select('catalog_key, name, sort').order('sort');
+export const catalogParts = () => supabase().rpc('catalog_parts');
 export const retentionDays = () => supabase().from('org_settings').select('retention_days').eq('id', 1).single();
 export const archiveCase = (caseId) => supabase().functions.invoke('admin-archive', { body: { case_id: caseId } });
 /* 操作紀錄分頁：總筆數用估計值（效能-2） */

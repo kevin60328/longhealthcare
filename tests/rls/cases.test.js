@@ -102,7 +102,9 @@ describe('案件分配（assign_nurse）', () => {
     expect((await nurse.rpc('assign_nurse', { p_case: id, p_nurse: ID.nurse, p_prev: null, p_reason: 'x' })).error?.message).toMatch(/已被其他人更改/);
     expect((await nurse.rpc('assign_nurse', { p_case: id, p_nurse: ID.nurse, p_prev: ID.nurse2, p_reason: '' })).error?.message).toMatch(/請填寫更換原因/);
     expect((await nurse.rpc('assign_nurse', { p_case: id, p_nurse: ID.nurse, p_prev: ID.nurse2, p_reason: '吳護理師休假' })).error).toBeNull();
-    const { data: h } = await service().from('case_assignments').select('nurse_id, from_nurse_id, reason').eq('case_id', id).order('id');
+    /* 2026/12/18 分配歷程存在操作紀錄（detail.type＝分配） */
+    const h = (await service().from('audit_logs').select('detail').eq('case_id', id).eq('detail->>type', '分配').order('id')).data
+      .map(x => ({ nurse_id: x.detail.nurse_id, from_nurse_id: x.detail.from_nurse_id ?? null, reason: x.detail.reason ?? null }));
     expect(h).toEqual([{ nurse_id: ID.nurse2, from_nurse_id: null, reason: null }, { nurse_id: ID.nurse, from_nurse_id: ID.nurse2, reason: '吳護理師休假' }]);
   });
   it('尚未確認的申請不能分配', async () => {
@@ -192,10 +194,11 @@ describe('參訪與保證金、預計入住日、文件需求判斷', () => {
     expect((await save({ p_dep_app: '不適用' })).error?.message).toMatch(/保證金不適用/);
     expect((await save()).error).toBeNull();
     expect((await save({ p_status: '已完成' })).error).toBeNull();
-    const v1 = (await service().from('case_visits').select('done_at').eq('case_id', id).single()).data.done_at;
+    const visit = () => service().from('cases').select('visit').eq('id', id).single().then(r => r.data.visit);   // 2026/12/18 參訪存在 cases.visit
+    const v1 = (await visit()).done_at;
     expect(v1).not.toBeNull();
     await save({ p_status: '已完成', p_note: '改備註' });
-    expect((await service().from('case_visits').select('done_at').eq('case_id', id).single()).data.done_at).toBe(v1);
+    expect((await visit()).done_at).toBe(v1);
     /* 家屬看得到參訪預約，行政以外不能寫 */
     expect((await fam.db.rpc('save_visit', { p_case: id, p_needed: '需要', p_status: '未安排', p_date: null, p_time: null, p_note: '', p_dep_app: '未確認', p_dep_status: '未確認', p_dep_note: '' })).error?.message).toMatch(/只有行政/);
   });
@@ -210,7 +213,7 @@ describe('參訪與保證金、預計入住日、文件需求判斷', () => {
     expect((await staff.rpc('set_document_need', { p_doc: docs.relProof, p_met: true, p_note: '再一次' })).error?.message).toMatch(/判斷沒有變更/);
     expect((await staff.rpc('set_document_need', { p_doc: docs.tubeCare, p_met: true, p_note: 'x' })).error?.message).toMatch(/由負責護理師判斷/);
     expect((await staff.rpc('set_document_need', { p_doc: docs.idcopy, p_met: true, p_note: 'x' })).error?.message).toMatch(/不是「視情況繳交」/);
-    const { data: h } = await service().from('document_need_changes').select('from_text, to_text, role').eq('document_id', docs.relProof);
+    const h = (await service().from('document_events').select('detail').eq('document_id', docs.relProof).eq('kind', '需求判斷')).data.map(x => x.detail);   // 2026/12/18
     expect(h).toEqual([{ from_text: '視情況：尚未確認', to_text: '視情況：本案需要', role: 'staff' }]);
   });
   it('請護理重新判斷：要先有承辦護理師；不能重複送出', async () => {

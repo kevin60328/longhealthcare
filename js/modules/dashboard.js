@@ -249,13 +249,15 @@ function conflictsCard(list){
   return `<div class="card hero warn stack" id="conflictCard" style="margin-bottom:12px"><h2 style="margin:0">住民資料待確認（${list.length}）</h2>
     <p class="small" style="margin:0">申請人送出入住申請時，身分證字號已有住民資料但姓名或生日不同，<strong>申請沒有建立</strong>。請電話聯絡申請人確認後，填寫處理說明。</p>
     <div class="tbl-wrap"><table><thead><tr><th>送出時間</th><th>申請人</th><th>申請時填寫</th><th>系統既有資料</th><th></th></tr></thead><tbody>${
-        list.map(x => `<tr data-conflict="${x.id}">
+        list.map(x => `<tr data-conflict="${esc(x.family_id)}:${esc(x.apply_token)}">
       <td class="small mono">${esc(fmt(x.created_at))}</td>
       <td>${esc(x.family?.name || '')}<br><span class="small mono">${esc(x.family?.phone || '')}</span></td>
       <td>${esc(x.submitted_name)}<br><span class="small">生日 ${slash(x.submitted_birth || '')}</span></td>
       <td>${esc(x.residents?.name || '')}<br><span class="small">生日 ${slash(x.residents?.birth || '')}　<span class="mono">${
           esc(x.residents?.nid || '')}</span></span></td>
-      <td><button type="button" class="btn sm" data-resolve="${x.id}">標示已處理</button></td></tr>`).join('')}</tbody></table></div></div>`;
+      <td><button type="button" class="btn sm" data-resolve data-family="${esc(x.family_id)}"
+        data-token="${esc(x.apply_token)}">標示已處理</button></td></tr>`)
+        .join('')}</tbody></table></div></div>`;
 }
 /* 已處理的住民資料不一致（沒有建立申請，所以不在個案資料夾裡） */
 function resolvedCard(list){
@@ -269,7 +271,9 @@ function bindConflicts({ main }){
   main.querySelectorAll('[data-resolve]').forEach(b => b.addEventListener('click', () => modal({ title: '標示已處理', ok: '儲存',
     body: '<label class="f" data-req>處理說明<span class="hint">例：已電話確認，申請人身分證字號打錯，請他以正確資料重新送出</span><textarea id="cfNote"></textarea></label>',
     onOk: async host => {
-      const { error } = await api.resolveResidentConflict({ p_id: Number(b.dataset.resolve), p_resolution: host.querySelector('#cfNote').value });
+      /* 2026/12/19（000054）：用「申請人＋申請代碼」指定是哪一筆（原本是流水號 id） */
+      const { error } = await api.resolveResidentConflict({ p_family: b.dataset.family, p_token: b.dataset.token,
+        p_resolution: host.querySelector('#cfNote').value });
       if (error) return '儲存失敗：' + errText(error);
       toast('已標示處理完成'); location.reload(); return '';
     } })));

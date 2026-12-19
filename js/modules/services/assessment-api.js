@@ -16,10 +16,10 @@ export const setNurseNeed = (params) => supabase().rpc('set_nurse_need', params)
 
 /* 資料表查詢與 Edge Function */
 export const caseOfDocument = (docId) => supabase().from('documents').select('case_id').eq('id', docId).maybeSingle();
-export const diagnosisChanges = (ids) =>
-    supabase().from('diagnosis_changes').select('diagnosis_id, from_status, to_status, text_before, text_after, reason, by, at').in('diagnosis_id',
-    ids).order('at');
-export const reviewDraft = (docId, v) => supabase().from('review_drafts').select('data, updated_at').eq('document_id', docId).eq('version_v', v).maybeSingle();
+/* 2026/12/18 資料表合併（migration 000048）：診斷修改歷程改存在操作紀錄、核對草稿改存在文件版本，
+ * 都改由資料庫函式讀取（只有承辦護理師讀得到，規則不變）；回傳欄位與原本相同 */
+export const diagnosisChanges = (ids) => supabase().rpc('dx_history', { p_ids: ids });
+export const reviewDraft = (docId, v) => supabase().rpc('get_review_draft', { p_doc: docId, p_v: v });
 export const ocrRuns = (docId, v) => supabase().from('ocr_runs').select('mode, run, status, result, error, created_at').eq('document_id',
     docId).eq('version_v', v).order('created_at');
 export const runOcr = (body) => supabase().functions.invoke('ocr', { body });

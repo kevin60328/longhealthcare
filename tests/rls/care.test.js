@@ -24,8 +24,8 @@ beforeAll(async () => {
   basis = createRules(D, { me: null, today: todayTW() }).cardBasis(D.cases[C]);
 }, 60000);
 afterAll(async () => {
-  const svc = service(), ids = (await svc.from('care_cards').select('id').eq('case_id', C)).data.map(x => x.id);
-  if (ids.length){ await svc.from('care_card_caregivers').delete().in('card_id', ids); await svc.from('care_cards').delete().in('id', ids); }
+  const svc = service();   // 2026/12/19 摘要卡主鍵改為（案件, 版本）：刪掉這個案件的卡，開放對象跟著刪
+  await svc.from('care_cards').delete().eq('case_id', C);
 });
 
 describe('開放摘要卡（open_care_card）', () => {
@@ -49,7 +49,7 @@ describe('照服員限閱（Edge Function care-card、RLS）', () => {
     const r = await cardFn(care, { case_id: C });
     expect(r.card).toMatchObject({ v: 1, status: '已開放', patient_name: '張榮發' });
     expect(r.card.content.call).toBe('張伯伯');
-    expect(Object.keys(r.card).sort()).toEqual(['card_id', 'content', 'end_at', 'end_note', 'opened_at', 'opened_by_name', 'patient_name', 'planned_admit', 'status', 'v']);
+    expect(Object.keys(r.card).sort()).toEqual(['content', 'end_at', 'end_note', 'opened_at', 'opened_by_name', 'patient_name', 'planned_admit', 'status', 'v']);
     expect((await cardFn(care2, { case_id: C })).status).toBe(404);
     expect((await cardFn(nurse, { case_id: C })).status).toBe(403);
     expect((await cardFn(staff, { case_id: C })).status).toBe(403);
@@ -61,10 +61,10 @@ describe('照服員限閱（Edge Function care-card、RLS）', () => {
     expect((await care.rpc('get_case_models', { p_case: C })).error).not.toBeNull();
   });
   it('依據資料已變更：回傳變更項目（畫面受影響欄位改為「請問護理站」）', async () => {
-    const svc = service(), { data: k } = await svc.from('care_cards').select('id, basis').eq('case_id', C).eq('v', 1).single();
-    await svc.from('care_cards').update({ basis: { ...k.basis, tube: '鼻胃管（開放時的舊資料）' } }).eq('id', k.id);
+    const svc = service(), { data: k } = await svc.from('care_cards').select('basis').eq('case_id', C).eq('v', 1).single();
+    await svc.from('care_cards').update({ basis: { ...k.basis, tube: '鼻胃管（開放時的舊資料）' } }).eq('case_id', C).eq('v', 1);
     expect((await cardFn(care, { case_id: C })).changed).toContain('管路');
-    await svc.from('care_cards').update({ basis: k.basis }).eq('id', k.id);
+    await svc.from('care_cards').update({ basis: k.basis }).eq('case_id', C).eq('v', 1);
   });
 });
 
@@ -95,12 +95,12 @@ describe('修訂、停用、重新開放', () => {
     expect((await resume(nurse2)).status).toBe(403);
     expect((await resume(staff)).status).toBe(403);
     /* 停用期間依據改變（以開放時的快照不同來模擬）→ 不能重新開放，要改用修訂 */
-    const svc = service(), { data: k } = await svc.from('care_cards').select('id, basis').eq('case_id', C).eq('v', 2).single();
-    await svc.from('care_cards').update({ basis: { ...k.basis, allergy: '開放時的舊過敏資料' } }).eq('id', k.id);
+    const svc = service(), { data: k } = await svc.from('care_cards').select('basis').eq('case_id', C).eq('v', 2).single();
+    await svc.from('care_cards').update({ basis: { ...k.basis, allergy: '開放時的舊過敏資料' } }).eq('case_id', C).eq('v', 2);
     const r1 = await resume(nurse);
     expect(r1).toMatchObject({ ok: false }); expect(r1.reason).toMatch(/藥物過敏.*修訂內容/);
     expect((await cards()).find(x => x.v === 2).status).toBe('已停用');
-    await svc.from('care_cards').update({ basis: k.basis }).eq('id', k.id);
+    await svc.from('care_cards').update({ basis: k.basis }).eq('case_id', C).eq('v', 2);
     expect(await resume(nurse)).toEqual({ ok: true, v: 2 });
     expect((await cardFn(care2, { case_id: C })).card.status).toBe('已開放');
     expect((await svc.from('audit_logs').select('actor').eq('case_id', C).eq('action', '重新開放照顧摘要卡第 2 版').order('id', { ascending: false }).limit(1).single()).data.actor).toBe(ID.nurse);
