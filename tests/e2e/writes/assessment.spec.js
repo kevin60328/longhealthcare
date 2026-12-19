@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
-import { login, service, env, signIn, futureDate } from '../helpers.js';
+import { login, service, env, signIn, futureDate, assignRow } from '../helpers.js';
 
 const PW = 'T-' + crypto.randomUUID();   // 暫時帳號密碼每次隨機（2026/12/05 程式碼審查 資安-5）
 const IMG = readFileSync('reference/sample_docs/03_出院病歷摘要_張秀英.png');
@@ -25,7 +25,7 @@ async function readyCase(){
     await fam.rpc('sign_consent', { p_case: caseId, p_signer: '本人', p_signer_name: '核對家屬', p_agree: true, p_photo: false, p_emergency: false })]) if (x.error) throw x.error;
   const { data: nurse } = await service().from('profiles').select('id').eq('email', 'nurse@example.com').single();
   const { data: st } = await service().from('profiles').select('id').eq('email', 'staff@example.com').single();
-  await service().from('case_assignments').insert({ case_id: caseId, nurse_id: nurse.id, by: st.id, at: new Date().toISOString() });
+  await service().from('audit_logs').insert(assignRow({ case_id: caseId, nurse_id: nurse.id, by: st.id, at: new Date().toISOString() }));
   const docs = Object.fromEntries((await service().from('documents').select('id, key').eq('case_id', caseId)).data.map(d => [d.key, d.id]));
   /* 家屬上傳出院摘要、行政收件 → 待護理核對 */
   const path = `${caseId}/summary/v1-${crypto.randomUUID()}.png`;

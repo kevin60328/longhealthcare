@@ -1,7 +1,7 @@
 # 開發進度（PROGRESS）
 
 > 每個階段結束時更新。開新對話時先讀 HANDOFF.md，再讀這份。
-> 最後更新：2026/12/05（程式碼審查 19 項全部修正；照服員畫面移除多語言切換）
+> 最後更新：2026/12/19（資料表合併 41 → 23 張，第 3 節第 40 項）
 
 ---
 
@@ -444,6 +444,21 @@ Supabase 後台已設定（2026/11/21）：Confirm email 關閉、密碼至少 8
    - 修正 3（待確認 #24，使用者同意）：AI 診斷有多行時，帶入就一行一筆待確認（來源寫「AI 辨識（第 n 次，第 i 行）」）；只依換行拆、去行首編號、重複只留一筆；只有一行時維持整段一筆。規則在 review.js dxLines（原型沒有），assessment.js dxInit 使用。
    - 觀察（未改）：報告沒印 H／L 時 AI 填「未判讀」，系統不會自動比對參考區間；身分證模式只讀生日不讀姓名；吞嚥欄維持自由文字（使用者同意）。糞便護理核對因測試案件入住日超過 14 天效期判「確認過期」，未測。
    - 測試（實際執行並通過）：ESLint 0；單元 1141（新增 parseLabRows 4 項、dxLines 3 項）；E2E assessment 3＋writes/assessment 1；OCR 重跑 3 份（病摘、近期檢驗、體檢）全部可被格式接受。本機評估腳本 tests/rls/zz-ocr-eval.test.js（.git/info/exclude，OCR_EVAL=1 才執行，會花 API 費用）。
+40. **資料表合併 41 → 23 張（2026/12/18～19，客戶反映資料表太多；使用者選「方案 B」、決定直接改雲端測試專案；尚未 commit、尚未上線）**
+   - 做法與對照表見 docs/DATABASE.md 第 15 節。migration 000048（合併）＋ 000049～000052（補正：聯絡人錯誤碼、測試暫時案件清除、長度限制改回 _len）已 db:push 到雲端測試專案；Edge Functions 已重新部署。
+   - 函式名稱、參數、get_case_models 回傳格式不變；前端只改 4 個讀取呼叫（合作醫院、核對項目、核對草稿、診斷歷程改用 RPC）。測試、種子腳本改寫入新欄位。
+   - 回復保障：合併前完整備份在桌面「longhealthcare-資料庫備份/20261218-合併前」；舊 18 張表沒刪，移到 archive schema；退回 SQL 在 supabase/rollback/20261218_undo_merge_tables.sql（**尚未實際執行過**）。
+   - **注意：線上網站（main）和測試專案共用資料庫，舊版前端讀合作醫院清單、核對草稿、診斷歷程會失敗。使用者決定（2026/12/18）：這週線上不開放，先不合併；確定沒問題再合併到 main 上線。**
+   - 合併時核對資料筆數全部相符（核對項目 72、聯絡人 4、習慣卡分區 35、審核 8、寄信紀錄 10、文件處理紀錄 23、分配 6、診斷 14 等）。
+   - 測試（實際執行並通過）：ESLint 0；單元 1141；RLS 196（1 略過）；E2E writes 23；E2E main 81 通過、2 失敗——照服員首頁 2 項，原因是 C-1593（12/05 人工測試資料）的摘要卡開放給 care、care2，與合併無關（摘要卡的表沒動），同第 3 節既有待確認事項。
+   - 未做：visual:compare（畫面沒改，只改資料讀取方式）；退回 SQL 未在雲端試跑（要寫入資料庫，需使用者同意）；客戶驗收後刪除 archive 的 19 張表。
+   - **2026/12/19 再檢查（使用者要求）→ 24 變 23 張**：其餘表逐一檢查，只有 habit_cards（習慣卡草稿，和案件一對一）建議合併，使用者同意；document_views、care_card_caregivers 照建議保留（理由見 docs/DATABASE.md 第 15 節）。migration 000053：habit_cards 改成 cases.habit_draft／habit_rev／habit_updated_at／habit_updated_by／habit_sections，改寫 save_habit_section、submit_habit、get_case_models（回傳格式不變，前端不用改），舊表移到 archive；5 筆草稿逐筆核對相符；Edge Functions 已重新部署；退回 SQL 已加上這部分。
+     測試（實際執行並通過）：ESLint 0；單元＋RLS 1337（1 略過）；E2E writes 23；E2E main 81 通過、2 失敗（同上，C-1593 摘要卡測試資料，與合併無關）。
+   - **2026/12/19 資料庫關聯圖**：給客戶看的完整關聯圖（23 張表全部欄位、PK／FK、依功能分色；帳號外鍵 35 個不畫線改標示），桌面「資料庫關聯圖.png」（3604×3786）與「.pdf」（向量，一頁）。由雲端測試專案唯讀查詢實際結構產生，產生腳本在 Claude 暫存資料夾（可能被清掉，需要時重寫即可）。
+   - **2026/12/19 多餘 id 改自然鍵（使用者決定）**：migration 000054，care_cards 主鍵改（case_id, v）、care_card_caregivers 改（case_id, v, caregiver_id）、resident_conflicts 改（family_id, apply_token）；改寫 9 個函式、resolve_resident_conflict 參數改 p_family／p_token（前端 dashboard.js、conflicts.js 跟著改）；Edge Functions 重新部署；退回 SQL 已加上；關聯圖已更新。org_settings、ocr_runs 的 id 使用者同意不改。
+     測試（實際執行並通過）：ESLint 0；單元 1141；RLS 196（1 略過）；E2E writes 23；E2E main 81 通過、2 失敗（同上，C-1593 摘要卡測試資料）。需人工驗收：行政工作清單「住民資料待確認 → 標示已處理」按鈕（E2E 沒有涵蓋，RLS 有測資料庫函式）。
+   - **2026/12/19 去重複（外部檢查意見逐條查證後，使用者決定）**：migration 000055，刪除 document_versions.labs（和 medical_facts 的檢驗值文字重複，畫面不讀）、complete_review 拿掉 p_labs；同意書撤回時 state 一起改「已撤回」＋限制 consents_withdrawn_state，拿掉從未使用的「已取代」。其餘三點查證後不是重複（習慣卡草稿 vs 提交、dx_rows vs diagnoses、doc_catalog vs documents 快照），理由寫在 DATABASE.md 第 15 節。UUID 68 個欄位（主鍵 8、連到帳號 35）屬正常，已向使用者說明。退回 SQL、關聯圖已更新。
+     測試（實際執行並通過）：ESLint 0；單元＋RLS 1336 過、1 失敗（「護理師只看到自己承辦的案件」偶發：測試當下有已確認未分配案件時，有分配權限的護理師看得到，同 C-1593 原因，待確認事項）；RLS 單獨重跑 196 全過（新增「撤回後狀態＝已撤回、有撤回時間不能改回有效」）。E2E writes 23 全過（含護理核對完成）；E2E main 81 通過、2 失敗（同上，C-1593 摘要卡測試資料）。
 ---
 
 ## 8. 下一步：階段 10（全面驗收與部署到測試專案）

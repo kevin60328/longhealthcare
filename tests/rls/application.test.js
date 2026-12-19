@@ -45,12 +45,12 @@ describe('提出入住申請（create_application）', () => {
     const { count: docs } = await svc.from('documents').select('id', { count: 'exact', head: true }).eq('case_id', data.case_id);
     expect(docs).toBe(24);
     const { data: exam } = await svc.from('documents').select('id').eq('case_id', data.case_id).eq('key', 'exam').single();
-    const { count: parts } = await svc.from('document_parts').select('k', { count: 'exact', head: true }).eq('document_id', exam.id);
-    expect(parts).toBe(8);
+    const { data: ex } = await svc.from('documents').select('parts').eq('id', exam.id).single();   // 2026/12/18 核對項目存在 documents.parts
+    expect(ex.parts).toHaveLength(8);
     const { data: mail } = await svc.from('mail_jobs').select('kind, status, to_email').eq('id', 'apply_' + data.case_id).single();
     expect(mail).toMatchObject({ kind: '申請確認', to_email: A.email });
-    const { data: att } = await svc.from('mail_attempts').select('result').eq('job_id', 'apply_' + data.case_id);
-    expect(att.map(a => a.result)).toEqual(['未寄出：測試環境尚未介接郵件服務']);
+    const { data: att } = await svc.from('mail_jobs').select('attempts').eq('id', 'apply_' + data.case_id).single();   // 2026/12/18 寄送嘗試存在 mail_jobs.attempts
+    expect(att.attempts.map(a => a.result)).toEqual(['未寄出：測試環境尚未介接郵件服務']);
     const { data: logs } = await svc.from('audit_logs').select('action, family_visible').eq('case_id', data.case_id).order('id');
     expect(logs.map(l => l.action)).toEqual(['測試家屬a 提出 測試住民 的入住申請', '建立入住文件清單（24 份）']);
   });
@@ -95,18 +95,19 @@ describe('提出入住申請（create_application）', () => {
     const { count } = await service().from('cases').select('id', { count: 'exact', head: true }).eq('apply_token', tok);
     expect(count).toBe(0);
     /* 家屬只看得到自己的紀錄，看不到既有住民的資料 */
-    const mine = await B.db.from('resident_conflicts').select('id, submitted_name').eq('apply_token', tok);
+    const mine = await B.db.from('resident_conflicts').select('family_id, submitted_name').eq('apply_token', tok);
     expect(mine.data).toHaveLength(1);
     const res = await B.db.from('residents').select('name').eq('nid', nid);
     expect(res.data).toEqual([]);
     /* 行政看得到並處理；家屬不能處理；沒有說明不能處理 */
     const staff = await as('staff@example.com');
-    const { data: list } = await staff.from('resident_conflicts').select('id, residents(name)').eq('apply_token', tok);
+    const { data: list } = await staff.from('resident_conflicts').select('family_id, apply_token, residents(name)').eq('apply_token', tok);
+    const key = { p_family: list[0].family_id, p_token: list[0].apply_token };   // 2026/12/19 主鍵改為（申請人, 申請代碼）
     expect(list[0].residents.name).toBe('測試住民');
-    expect((await B.db.rpc('resolve_resident_conflict', { p_id: list[0].id, p_resolution: 'x' })).error?.message).toMatch(/只有行政/);
-    expect((await staff.rpc('resolve_resident_conflict', { p_id: list[0].id, p_resolution: '' })).error?.message).toMatch(/請填寫處理說明/);
-    expect((await staff.rpc('resolve_resident_conflict', { p_id: list[0].id, p_resolution: '已電話確認，請申請人更正姓名後重新送出' })).error).toBeNull();
-    expect((await staff.rpc('resolve_resident_conflict', { p_id: list[0].id, p_resolution: '再一次' })).error?.message).toMatch(/已經處理過/);
+    expect((await B.db.rpc('resolve_resident_conflict', { ...key, p_resolution: 'x' })).error?.message).toMatch(/只有行政/);
+    expect((await staff.rpc('resolve_resident_conflict', { ...key, p_resolution: '' })).error?.message).toMatch(/請填寫處理說明/);
+    expect((await staff.rpc('resolve_resident_conflict', { ...key, p_resolution: '已電話確認，請申請人更正姓名後重新送出' })).error).toBeNull();
+    expect((await staff.rpc('resolve_resident_conflict', { ...key, p_resolution: '再一次' })).error?.message).toMatch(/已經處理過/);
   });
 
   it('格式錯誤會被資料庫擋下（不只靠畫面檢查）', async () => {
@@ -154,8 +155,8 @@ describe('個資同意、聯絡人、習慣卡', () => {
     expect((await A.db.rpc('save_contacts', { p_case: cid, p_contacts: [{ name: '', phone: '' }] })).error?.message).toMatch(/主要聯絡人/);
     expect((await A.db.rpc('save_contacts', { p_case: cid, p_contacts: [{ name: '王小明', phone: 'abc' }] })).error?.message).toMatch(/電話號碼格式/);
     expect((await A.db.rpc('save_contacts', { p_case: cid, p_contacts: [{ name: '王小明', rel: '兒子', phone: '0912-345-678' }, { name: '王小華', rel: '女兒', phone: '0922-333-444' }] })).error).toBeNull();
-    const { data } = await service().from('contacts').select('name, sort').eq('case_id', cid).order('sort');
-    expect(data).toEqual([{ name: '王小明', sort: 0 }, { name: '王小華', sort: 1 }]);
+    const { data } = await service().from('cases').select('contacts').eq('id', cid).single();   // 2026/12/18 緊急聯絡人存在 cases.contacts（陣列順序＝主要、第二）
+    expect(data.contacts.map(x => x.name)).toEqual(['王小明', '王小華']);
   });
 
   it('習慣卡：只接受該區的欄位；必填沒填不能提交；提交後內容相同不重複提交；修改後再提交是第 2 次', async () => {
@@ -174,7 +175,7 @@ describe('個資同意、聯絡人、習慣卡', () => {
     expect(data[1].rev).toBeGreaterThan(data[0].rev);
     /* 草稿機構看不到；正式提交看得到 */
     const staff = await as('staff@example.com');
-    expect((await staff.from('habit_cards').select('case_id').eq('case_id', cid)).data).toEqual([]);
+    expect((await staff.from('cases').select('habit_draft').eq('id', cid)).error?.message).toMatch(/permission denied/);   // 2026/12/19 草稿欄位不開放直接讀取
     expect((await staff.from('habit_submissions').select('n').eq('case_id', cid)).data).toHaveLength(2);
   });
 
@@ -183,6 +184,9 @@ describe('個資同意、聯絡人、習慣卡', () => {
     const { data } = await service().from('cases').select('closed_at, closed_type').eq('id', cid).single();
     expect(data.closed_type).toBe('撤回');
     expect(data.closed_at).not.toBeNull();
+    /* 2026/12/19（000055）：同意書狀態也改成「已撤回」，和撤回時間一致 */
+    expect((await service().from('consents').select('state, withdrawn_at').eq('case_id', cid).order('ver', { ascending: false }).limit(1).single()).data.state).toBe('已撤回');
+    expect((await service().from('consents').update({ state: '有效' }).eq('case_id', cid)).error?.message).toMatch(/consents_withdrawn_state/);   // 有撤回時間就不能是「有效」
     expect((await A.db.rpc('save_habit_section', { p_case: cid, p_sec: 'A', p_vals: { call: 'x' } })).error).not.toBeNull();
     expect((await A.db.rpc('withdraw_consent', { p_case: cid })).error?.message).toMatch(/不是有效狀態/);
   });

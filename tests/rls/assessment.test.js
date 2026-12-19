@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON, futureDate } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, futureDate, assignRow } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
@@ -47,7 +47,7 @@ beforeAll(async () => {
   C = r.data.case_id; made.push(C);
   let x = await staff.rpc('confirm_case', { p_case: C, p_called: true, p_chart: '', p_admit: '2026-12-30' }); if (x.error) throw x.error;
   x = await fam.db.rpc('sign_consent', { p_case: C, p_signer: '本人', p_signer_name: '評估家屬', p_agree: true, p_photo: false, p_emergency: false }); if (x.error) throw x.error;
-  x = await service().from('case_assignments').insert({ case_id: C, nurse_id: ID.nurse, by: ID.staff, at: new Date().toISOString() }); if (x.error) throw x.error;
+  x = await service().from('audit_logs').insert(assignRow({ case_id: C, nurse_id: ID.nurse, by: ID.staff, at: new Date().toISOString() })); if (x.error) throw x.error;
   D = await docsOf(C);
 }, 90000);
 afterAll(async () => {
@@ -72,7 +72,7 @@ describe('照護文件需求判斷（set_nurse_need）', () => {
     const r = await nurse.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: null, p_note: '再確認' });
     expect(r.error).toBeNull(); expect(r.data.message).toMatch(/關閉/);
     expect((await reqs(D.tubeCare))[0]).toMatchObject({ closed_reason: '護理改為尚待確認' });
-    expect((await service().from('document_need_asks').select('done_by').eq('document_id', D.tubeCare)).data[0].done_by).toBe(ID.nurse);
+    expect((await service().from('document_events').select('detail').eq('document_id', D.tubeCare).eq('kind', '請護理重新判斷')).data[0].detail.done_by).toBe(ID.nurse);
     expect((await notices(C)).slice(-1)[0]).toBe('「管路照護資料」護理師還在確認是否需要，目前先不用上傳，確認後會再通知您。');
   });
 });
@@ -84,11 +84,14 @@ describe('醫療內容核對（草稿、完成、退回）', () => {
     expect((await nurse2.rpc('save_review_draft', { p_doc: D.summary, p_v: 1, p_data: {} })).error?.message).toMatch(/負責護理師/);
     expect((await nurse.rpc('save_review_draft', { p_doc: D.summary, p_v: 2, p_data: {} })).error?.message).toMatch(/新版本/);
     expect((await nurse.rpc('save_review_draft', { p_doc: D.summary, p_v: 1, p_data: { fields: { stype: { val: '住院出院摘要' } } } })).error).toBeNull();
-    expect((await nurse.from('review_drafts').select('data').eq('document_id', D.summary).single()).data.data.fields.stype.val).toBe('住院出院摘要');
+    expect((await nurse.rpc('get_review_draft', { p_doc: D.summary, p_v: 1 })).data.data.fields.stype.val).toBe('住院出院摘要');   // 2026/12/18 草稿存在 document_versions.draft
+    /* 草稿只有承辦護理師讀得到：行政、家屬直接讀欄位會被擋下，函式也拿不到 */
+    expect((await staff.from('document_versions').select('draft').eq('document_id', D.summary)).error?.message).toMatch(/permission denied/);
+    expect((await staff.rpc('get_review_draft', { p_doc: D.summary, p_v: 1 })).data).toBeNull();
   });
   it('完成核對：診斷還有未確認擋下；完成後寫入醫療資料、核對紀錄、逐筆診斷同步到清單，草稿刪除', async () => {
     const pend = { raw: '高血壓', absent: false, rows: [{ n: 1, raw: '高血壓', text: '高血壓', state: '待確認' }] };
-    const args = { p_doc: D.summary, p_v: 1, p_fields: { stype: '住院出院摘要', dx: '高血壓、糖尿病', tube: '無', allergy: '無已知過敏', wound: '無' }, p_review: [{ k: 'tube', after: '無' }], p_review_src: '人工輸入＋人工核對', p_labs: {} };
+    const args = { p_doc: D.summary, p_v: 1, p_fields: { stype: '住院出院摘要', dx: '高血壓、糖尿病', tube: '無', allergy: '無已知過敏', wound: '無' }, p_review: [{ k: 'tube', after: '無' }], p_review_src: '人工輸入＋人工核對' };
     expect((await nurse.rpc('complete_review', { ...args, p_dx: pend })).error?.message).toMatch(/診斷尚未確認/);
     expect((await staff.rpc('complete_review', { ...args, p_dx: dxRows('高血壓', '糖尿病') })).error?.message).toMatch(/主責護理師/);
     const r = await nurse.rpc('complete_review', { ...args, p_dx: dxRows('高血壓', '糖尿病') });
@@ -98,13 +101,13 @@ describe('醫療內容核對（草稿、完成、退回）', () => {
     expect((await service().from('medical_facts').select('field, value').eq('document_id', D.summary)).data).toHaveLength(5);
     const g = (await service().from('diagnoses').select('*').eq('case_id', C).order('source_row')).data;
     expect(g.map(x => [x.std, x.status, x.source_version, x.source_row])).toEqual([['高血壓', '已確認', 1, 1], ['糖尿病', '已確認', 1, 2]]);
-    expect((await service().from('review_drafts').select('document_id').eq('document_id', D.summary)).data).toHaveLength(0);
+    expect((await service().from('document_versions').select('draft').eq('document_id', D.summary).eq('v', 1).single()).data.draft).toBeNull();
   });
   it('病摘新版本核對完成：舊版本帶入的診斷標示已由新版取代（不刪除）', async () => {
     /* 已確認符合的文件不能直接再上傳：先由行政要求補件，家屬補傳第 2 版 */
     expect((await staff.rpc('request_documents', { p_case: C, p_docs: [D.summary], p_other: '', p_other_medical: false, p_reason: '文件不完整或缺頁', p_note: '' })).error).toBeNull();
     await uploadChecked(fam, C, 'summary', D.summary);
-    const r = await nurse.rpc('complete_review', { p_doc: D.summary, p_v: 2, p_fields: { stype: '住院出院摘要', dx: '高血壓' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_labs: {}, p_dx: dxRows('高血壓') });
+    const r = await nurse.rpc('complete_review', { p_doc: D.summary, p_v: 2, p_fields: { stype: '住院出院摘要', dx: '高血壓' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_dx: dxRows('高血壓') });
     expect(r.error).toBeNull();
     const g = (await service().from('diagnoses').select('source_version, superseded_at').eq('case_id', C).order('source_version')).data;
     expect(g.filter(x => x.source_version === 1).every(x => x.superseded_at)).toBe(true);
@@ -141,7 +144,9 @@ describe('護理補充評估、診斷清單', () => {
     expect((await service().from('diagnoses').select('icd_code, status').eq('id', id).single()).data).toEqual({ icd_code: 'N18.3', status: '待確認' });
     expect((await nurse.rpc('dx_save', { ...base, p_id: id, p_expect_text: '別的', p_icd: '' })).error?.message).toMatch(/已被修改/);
     expect((await nurse.rpc('dx_save', { ...base, p_id: id, p_expect_text: '慢性腎臟病', p_std: '慢性腎臟病第三期', p_icd: 'N18.3', p_icd_name: 'CKD 3', p_ok: true })).error).toBeNull();
-    expect((await service().from('diagnosis_changes').select('to_status').eq('diagnosis_id', id).order('id')).data.map(x => x.to_status)).toEqual(['待確認', '已確認']);
+    expect((await nurse.rpc('dx_history', { p_ids: [id] })).data.map(x => x.to_status)).toEqual(['待確認', '已確認']);   // 2026/12/18 診斷修改歷程存在操作紀錄
+    expect((await staff.rpc('dx_history', { p_ids: [id] })).data).toEqual([]);   // 只有承辦護理師讀得到
+    expect((await staff.from('audit_logs').select('id').eq('case_id', C).eq('detail->>type', '診斷')).data).toEqual([]);
     expect((await nurse.rpc('dx_import', { p_case: C, p_doc: D.summary, p_v: 2, p_parts: ['慢性腎臟病'] })).error?.message).toMatch(/已經帶入過/);
     expect((await staff.rpc('dx_save', { ...base, p_icd: '' })).error?.message).toMatch(/主責護理師/);
   });
@@ -160,11 +165,12 @@ describe('習慣卡初審（review_habit）與收治評估（save_assessment）'
     expect((await service().rpc('habit_gate', { p_case: C })).data).toBe(false);
     expect((await hr({ p_diff_res: [{ k: 'allergy', fam: '盤尼西林', conf: '無已知過敏', res: '電話確認以醫院為準' }], p_note: '已電話確認', p_med: { allergy: '無已知過敏' } })).error).toBeNull();
     expect((await service().rpc('habit_gate', { p_case: C })).data).toBe(true);
-    const row = (await service().from('habit_reviews').select('*').eq('case_id', C).order('id').limit(1).single()).data;
-    expect(row.state).toBe('有疑義／待確認');
+    /* 2026/12/18 審核紀錄存在 habit_submissions.reviews */
+    const revs = (await service().from('habit_submissions').select('reviews').eq('case_id', C).eq('rev', 1).single()).data.reviews;
+    expect(revs[0].state).toBe('有疑義／待確認');
     /* 審核當時的醫療資料快照由資料庫計算（不採用畫面傳來的值） */
     const cf = k => service().rpc('confirmed_field', { p_case: C, p_k: k }).then(r => r.data);
-    const done = (await service().from('habit_reviews').select('snap, med_snapshot').eq('case_id', C).eq('state', '審核完成').single()).data;
+    const d0 = revs.find(x => x.state === '審核完成'), done = { snap: d0.snap, med_snapshot: d0.med_snapshot };
     expect(done).toEqual({ snap: { call: '阿嬤', famAllergy: '盤尼西林' }, med_snapshot: { allergy: await cf('allergy'), tube: await cf('tube'), swallow: await cf('swallow') } });
     expect(done.med_snapshot.swallow).toBe('需軟質或剁碎');
   });
@@ -180,7 +186,7 @@ describe('習慣卡初審（review_habit）與收治評估（save_assessment）'
     /* 吞嚥資料：行政要求補件 → 家屬上傳 → 護理核對為「管灌」 */
     expect((await staff.rpc('request_documents', { p_case: C, p_docs: [D.swallow], p_other: '', p_other_medical: false, p_reason: '需要補充其他文件', p_note: '' })).error).toBeNull();
     const v = await uploadChecked(fam, C, 'swallow', D.swallow);
-    expect((await nurse.rpc('complete_review', { p_doc: D.swallow, p_v: v, p_fields: { swallow: '管灌，不可由口進食' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_labs: {}, p_dx: null })).error).toBeNull();
+    expect((await nurse.rpc('complete_review', { p_doc: D.swallow, p_v: v, p_fields: { swallow: '管灌，不可由口進食' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_dx: null })).error).toBeNull();
     expect((await service().rpc('habit_gate', { p_case: C })).data).toBe(false);
     expect(await model()).toBe('資料已變更，需重新確認');
     expect((await hr({ p_state: '護理已閱' })).error).toBeNull();
@@ -198,7 +204,7 @@ describe('習慣卡初審（review_habit）與收治評估（save_assessment）'
     /* 讓評估前文件齊全：身分證明、健保卡收件；用藥重新上傳後核對；條件式（管路、傷口）判斷不需要 */
     await uploadChecked(fam, C, 'idcopy', D.idcopy); await uploadChecked(fam, C, 'nhi', D.nhi);
     const mv = await uploadChecked(fam, C, 'meds', D.meds);
-    expect((await nurse.rpc('complete_review', { p_doc: D.meds, p_v: mv, p_fields: { meds: 'Amlodipine 5mg QD', note: '文件未記載' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_labs: {}, p_dx: null })).error).toBeNull();
+    expect((await nurse.rpc('complete_review', { p_doc: D.meds, p_v: mv, p_fields: { meds: 'Amlodipine 5mg QD', note: '文件未記載' }, p_review: [], p_review_src: '人工輸入＋人工核對', p_dx: null })).error).toBeNull();
     await nurse.rpc('set_nurse_need', { p_doc: D.tubeCare, p_met: false, p_note: '已拔管' });
     await nurse.rpc('set_nurse_need', { p_doc: D.woundCare, p_met: false, p_note: '無傷口' });
     expect((await service().rpc('docs_ready', { p_case: C })).data).toBe(true);
@@ -209,7 +215,7 @@ describe('習慣卡初審（review_habit）與收治評估（save_assessment）'
     const r = await a({ p_result: '需補充', p_reason: '請補最近的用藥', p_docs: [D.meds], p_other: '最近一次抽血報告' });
     expect(r.error).toBeNull(); expect(r.data.requests).toHaveLength(2);
     expect(await status(D.meds)).toBe('需補件');
-    expect((await service().from('assessment_items').select('document_id').eq('assessment_id', r.data.id)).data).toHaveLength(2);
+    expect((await service().from('assessments').select('items').eq('id', r.data.id).single()).data.items).toHaveLength(2);   // 2026/12/18 存在 assessments.items
     expect((await service().from('documents').select('custom_where').eq('case_id', C).eq('name', '最近一次抽血報告').single()).data.custom_where).toBe('請向住民就醫的醫院或診所索取');
     expect((await notices(C)).slice(-1)[0]).toMatch(/^護理師需要補充資料，請在 \d+\/\d+ 前登入上傳$/);
     expect((await a({})).error?.message).toMatch(/必要文件尚未全部確認符合/);

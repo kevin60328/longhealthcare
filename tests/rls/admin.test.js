@@ -70,16 +70,16 @@ describe('帳號管理', () => {
 describe('機構設定', () => {
   it('只有管理員；版本號不符擋下；儲存後版本加一、合作醫院更新；改回原值', async () => {
     const o = (await service().from('org_settings').select('*').eq('id', 1).single()).data;
-    const hs = (await service().from('partner_hospitals').select('name').eq('active', true).order('sort')).data.map(x => x.name);
+    const hs = (await service().rpc('active_hospitals')).data.map(x => x.name);   // 2026/12/18 合作醫院改存 org_settings.partners
     const args = { p_rev: o.rev, p_name: o.name, p_phone: o.phone, p_hours: o.hours, p_request_days: o.request_days, p_retention_days: o.retention_days, p_flow_mode: o.flow_mode, p_partners: hs };
     expect((await staff.rpc('update_org_settings', args)).error?.message).toMatch(/系統管理員/);
     expect((await admin.rpc('update_org_settings', { ...args, p_rev: o.rev - 1 })).error?.message).toMatch(/其他管理員/);
     expect((await admin.rpc('update_org_settings', { ...args, p_request_days: 0 })).error?.message).toMatch(/1～60/);
     const r = await admin.rpc('update_org_settings', { ...args, p_partners: [...hs, '測試新增醫院'] });
     expect(r.error).toBeNull(); expect(r.data).toBe(o.rev + 1);
-    expect((await service().from('partner_hospitals').select('name').eq('active', true)).data.map(x => x.name)).toContain('測試新增醫院');
+    expect((await service().rpc('active_hospitals')).data.map(x => x.name)).toContain('測試新增醫院');
     expect((await admin.rpc('update_org_settings', { ...args, p_rev: o.rev + 1 })).error).toBeNull();
-    expect((await service().from('partner_hospitals').select('name').eq('active', true).order('sort')).data.map(x => x.name)).toEqual(hs);
+    expect((await service().rpc('active_hospitals')).data.map(x => x.name)).toEqual(hs);
   });
 });
 
@@ -141,13 +141,13 @@ describe('寄送異常、測試資料、環境', () => {
     expect((await service().rpc('reset_test_cases', { p_nos: ['C-0001'] })).error?.message).toMatch(/T-A～T-D/);
     expect((await admin.rpc('reset_test_cases', { p_nos: ['T-A'] })).error).not.toBeNull();
     expect((await service().from('audit_logs').delete().eq('action', '確認申請並轉交護理部門（待護理分配）')).error?.message).toMatch(/只能新增/);
-    expect((await admin.from('system_env').select('is_test').single()).data.is_test).toBe(true);
+    expect((await admin.from('org_settings').select('is_test').single()).data.is_test).toBe(true);   // 2026/12/18 原 system_env
   });
 });
 
 describe('資料庫清理（000035）', () => {
   it('沒有用到的欄位已移除', async () => {
-    for (const [t, c] of [['assessments', 'notified_at'], ['audit_logs', 'detail'], ['documents', 'deleted_at'], ['profiles', 'phone_updated_at'], ['profiles', 'password_changed_at'], ['cases', 'archived_by'], ['diagnoses', 'synced_at']])
+    for (const [t, c] of [['assessments', 'notified_at'], ['documents', 'deleted_at'], ['profiles', 'phone_updated_at'], ['profiles', 'password_changed_at'], ['cases', 'archived_by'], ['diagnoses', 'synced_at']])
       expect((await service().from(t).select(c).limit(1)).error?.message, `${t}.${c}`).toMatch(/does not exist/);
     expect((await service().from('profiles').select('last_login_at').limit(1)).error).toBeNull();   // 保留，在帳號管理顯示
   });
@@ -155,7 +155,8 @@ describe('資料庫清理（000035）', () => {
     const C = (await service().from('cases').select('id').eq('no', 'T-A').single()).data.id;
     const D = (await service().from('documents').select('id').eq('case_id', C).eq('key', 'summary').single()).data.id;
     expect((await service().from('diagnoses').insert({ case_id: C, text: '測試', status: '待確認', source_document: D }).select()).error?.message).toMatch(/diagnoses_source/);
-    expect((await service().from('document_returns').insert({ document_id: D, reason: '測試' }).select()).error?.message).toMatch(/version_v/);
+    /* 2026/12/18 退回紀錄改在 document_events（kind＝退回）：沒有版本一樣擋下 */
+    expect((await service().from('document_events').insert({ document_id: D, kind: '退回', detail: { reason: '測試' } }).select()).error?.message).toMatch(/document_events_return/);
   });
 });
 

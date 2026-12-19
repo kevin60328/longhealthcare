@@ -86,7 +86,7 @@
 | `documents.cond_met` | 文件「目前」是否需要，是案件狀態本身；變更過程另記在 `document_need_changes`。 |
 | `mail_jobs.status`、`claim_*` | Email 工作目前的狀態與認領資訊（狀態機），不是由寄送紀錄推得。 |
 | `audit_logs.actor_name` | 操作當時的姓名快照，帳號改名或刪除後紀錄不變；因此 `actor` 不設外鍵。 |
-| `document_versions.review`、`labs`、`dx_rows`（階段 7） | 護理核對完成**當時**的逐欄紀錄（原始值、AI 第幾次、修改歷程）、檢驗數值、病摘逐筆診斷：核對完成後不再修改的快照。確認後的醫療資料本身仍一欄一列存在 `medical_facts`，診斷逐筆存在 `diagnoses`。 |
+| `document_versions.review`、`dx_rows`（階段 7；`labs` 已於 000055 刪除） | 護理核對完成**當時**的逐欄紀錄（原始值、AI 第幾次、修改歷程）、病摘逐筆診斷：核對完成後不再修改的快照。確認後的醫療資料本身仍一欄一列存在 `medical_facts`，診斷逐筆存在 `diagnoses`。 |
 | jsonb 欄位：習慣卡內容、習慣卡審核快照、摘要卡內容與依據、身分核對明細、核對草稿、AI 原始結果 | 內容是「當時的整份表單或快照」，不含指向其他資料的 id，也不會被拆開查詢。 |
 
 ## 4. 資料庫本身會擋下的錯誤
@@ -252,3 +252,59 @@
 | 第一級 | `profiles`、`cases`、`residents`、`documents` 為 UUID＋外鍵；歷程表皆為獨立表＋外鍵 | — | 歷程表（`audit_logs`、`case_assignments` 等 11 個）主鍵是流水號 bigint，不是 UUID；`consents` 屬「權限歸屬」，但 000040 剛改為 (case_id, ver) |
 | 第二級 | 摘要卡內容、習慣卡提交、核對草稿、OCR 結果、核對紀錄已是 JSONB | `habit_card_sections` → 併入 `habit_cards` 的 JSONB；`document_parts`／`doc_catalog_parts` → 併入 `documents`／`doc_catalog` 的 JSONB；`case_deposits`、`case_visits` → 併入 `cases` | `medical_facts`（已確認醫療資料）會被跨表查詢（摘要卡、照護需求判斷），依原則保留獨立表 |
 | 第三級 | 沒有任何代碼表；32 個狀態欄位直接存值＋CHECK | `partner_hospitals` → 併入 `org_settings` 的清單 | 狀態值目前是**中文**（例如「待確認」「已開放」），不是英文代碼 |
+
+## 15. 資料表合併、自然鍵與去重複（2026/12/18～19，migration 000048～000055）
+
+客戶看過資料庫後認為資料表太多（41 張，一般系統不會一份清單、一種歷程就開一張表）。使用者選「方案 B」：**41 → 24 張**；2026/12/19 再檢查一次，`habit_cards` 也併入 `cases`（000053），**現在 23 張**。
+功能、畫面、權限規則不變；資料庫函式的名稱、參數與 `get_case_models` 回傳格式都不變，前端只改了 4 個讀取呼叫。
+
+### 15-1. 併到哪裡
+
+| 原本的表 | 現在 |
+|---|---|
+| `system_env` | `org_settings.is_test` |
+| `partner_hospitals` | `org_settings.partners`（JSONB 陣列：name、sort、active） |
+| `doc_catalog_parts` | `doc_catalog.parts`（JSONB 陣列：k、name、need、sort） |
+| `document_parts` | `documents.parts`（同上） |
+| `contacts` | `cases.contacts`（JSONB 陣列，順序＝主要、第二聯絡人） |
+| `case_visits`／`case_deposits` | `cases.visit`／`cases.deposit`（JSONB 物件） |
+| `review_drafts` | `document_versions.draft`（{data, updated_by, updated_at}） |
+| `assessment_items` | `assessments.items`（文件 id 陣列） |
+| `habit_cards`（000053） | `cases.habit_draft`、`habit_rev`、`habit_updated_at`、`habit_updated_by`（外鍵）、`habit_sections` |
+| `habit_card_sections` | 先併入 `habit_cards.sections`，000053 起在 `cases.habit_sections`（{A: {updated_at, updated_by}, …}） |
+| `habit_reviews` | `habit_submissions.reviews`（附在被審核的那一次提交上；seq 排同時間先後） |
+| `mail_attempts` | `mail_jobs.attempts` |
+| `document_need_changes`、`document_need_asks`、`document_reminders`、`document_returns` | 新表 `document_events`（kind＝需求判斷／請護理重新判斷／提醒／退回） |
+| `case_assignments` | `audit_logs`（detail.type＝'分配'）；觸發器 `audit_logs_assign` 檢查護理師並同步 `cases.nurse_id` |
+| `diagnosis_changes` | `audit_logs`（detail.type＝'診斷'），只有承辦護理師讀得到 |
+
+現在的 23 張表：assessments、audit_logs、care_card_caregivers、care_cards、cases、consents、diagnoses、doc_catalog、document_events、document_requests、document_versions、document_views、documents、habit_submissions、mail_jobs、medical_facts、notices、ocr_runs、org_settings、profiles、resident_conflicts、residents、retention_holds。
+
+### 15-2. 規則怎麼保留
+
+- **格式**：每個 JSONB 欄位都有 CHECK（`parts_ok`、`contacts_ok`、`visit_ok`、`deposit_ok`、`partners_ok`、`habit_reviews_ok`、`habit_sections_ok`），內容與原本各表的 CHECK 相同，錯誤碼一樣是 23514。
+- **讀取權限**：原本只有特定角色讀得到的內容（`cases.contacts／visit／deposit／habit_*`、`document_versions.draft`、`mail_jobs.attempts`）用**欄位權限**擋住直接讀取，只能經由原本的 security definer 函式（`get_case_models` 等）或新函式 `get_review_draft`、`dx_history` 取得，規則與原表相同。
+  **注意：之後 `cases`、`document_versions`、`mail_jobs` 新增欄位時，要另外 `grant select (新欄位) on … to authenticated`**，不然網站讀不到。
+- **代價（使用者已知悉）**：JSONB 內的使用者 id 沒有外鍵保證，改由寫入函式檢查。
+- **測試資料清除**：分配紀錄進了操作紀錄（不能刪），RLS 測試的暫時案件（TMP-）刪不掉，改由 `purge_test_data` 在測試結束時清掉（000050、000051）。
+- 000049：000048 的 `save_contacts` 多加了預先檢查（錯誤碼 22023），改回由 CHECK 擋下（23514），與合併前相同。
+
+- 000054（2026/12/19，使用者決定）：多餘的流水號 id 拿掉，改用原本就唯一的欄位當主鍵：
+  `care_cards` →（case_id, v），`care_card_caregivers` →（case_id, v, caregiver_id），`resident_conflicts` →（family_id, apply_token）。
+  第 13 節的這兩個候選已完成；`org_settings`（只有一筆，id=1）、`ocr_runs` 使用者同意不改。
+  `resolve_resident_conflict` 參數改為 p_family、p_token；`is_caregiver_of` 參數改為（案件, 版本）。
+  主鍵仍叫 id 的 14 張：帳號、住民、案件、文件（很多表參照，用 UUID）；操作紀錄、文件處理紀錄、通知、收治評估、延長保存、診斷、補件要求（沒有天然唯一欄位的紀錄）；Email 通知（id 有意義，例如 apply_<案件>）；機構設定、AI 辨識紀錄（影響小，維持）。
+- 000055（2026/12/19，使用者決定；外部檢查指出「同一份資料存兩處」後逐條查證）：
+  - 檢驗值原本存兩份（`medical_facts` 的 p_*_r 文字＋`document_versions.labs` JSON），刪除 `labs`；`complete_review` 拿掉 p_labs。需要逐項時用 rules/review.js parseLabRows 從文字拆。
+  - 同意書撤回原本只寫 `withdrawn_at`、`state` 仍是「有效」。改成撤回時 `state`＝「已撤回」，限制 `consents_withdrawn_state` 保證兩者一致；從未寫入的「已取代」拿掉。
+  - 查證後**不是重複、維持**：習慣卡草稿 vs 提交紀錄（內容本來就會不同）；`dx_rows` vs `diagnoses`（核對當時的快照 vs 目前清單，見第 3 節）；`doc_catalog` vs `documents`（建立當時的快照，見第 3 節）。
+- 關聯圖：桌面「資料庫關聯圖.png／.pdf」（由實際資料庫結構產生，帳號外鍵不畫線、改在欄位上標示）。
+- 000052：長度上限從 `*_fmt` 拿出來另設 `*_len` 限制（上限與合併前相同），畫面才會顯示「輸入的文字太長」（js/ui.js errText 依限制名稱判斷）。
+
+### 15-3. 舊表與退回方式
+
+- 2026/12/19 再檢查（只讀）：其餘 23 張都是有理由獨立的表。`document_views`（行政開啟醫療文件，也是檔案讀取權限的依據）、`care_card_caregivers`（摘要卡與照服員多對多）可以再併，但使用者同意照建議保留；`medical_facts` 依 12/04 分級原則保留。
+- 舊的 18 張表（加上 000053 的 `habit_cards` 共 19 張）**沒有刪**，移到 `archive` schema（網站與 API 看不到，資料停在 2026/12/18 合併當下）。客戶驗收通過後再刪。
+- 合併前完整備份：桌面 `longhealthcare-資料庫備份/20261218-合併前/`（41 張表的 JSON、函式定義、規則與限制）。
+- **退回**：`supabase/rollback/20261218_undo_merge_tables.sql`（使用方式寫在檔案開頭）。會把舊表移回、用目前資料重建舊表內容（合併後新增的資料不會遺失）、還原外鍵、讀取規則、觸發器與 34＋4 個函式，再刪掉新欄位。前端與測試要同時 git revert 回合併前版本。
+  這個檔案**還沒有在雲端實際執行過**。

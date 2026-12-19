@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { as, service, URL as SB_URL, ANON, futureDate } from './helpers.js';
+import { as, service, URL as SB_URL, ANON, futureDate, assignRow } from './helpers.js';
 import { assembleModel, todayTW } from '../../js/modules/services/model-build.js';
 import { createRules } from '../../js/modules/rules/core.js';
 
@@ -38,7 +38,9 @@ const docsOf = async id => Object.fromEntries((await service().from('documents')
 const status = id => service().rpc('doc_status', { p_doc: id }).then(r => r.data);
 const reqs = id => service().from('document_requests').select('*').eq('document_id', id).order('created_at').then(r => r.data);
 const job = id => service().from('mail_jobs').select('*').eq('id', id).maybeSingle().then(r => r.data);
-const attempts = id => service().from('mail_attempts').select('result, error').eq('job_id', id).order('id').then(r => r.data);
+/* 2026/12/18 寄送嘗試存在 mail_jobs.attempts（依時間排序；沒有錯誤時不存 error） */
+const attempts = id => service().from('mail_jobs').select('attempts').eq('id', id).maybeSingle()
+  .then(r => (r.data ? r.data.attempts : []).map(a => ({ result: a.result, error: a.error ?? null })));
 const notices = id => service().from('notices').select('text').eq('case_id', id).order('at').then(r => r.data.map(x => x.text));
 const logs = id => service().from('audit_logs').select('action').eq('case_id', id).order('id').then(r => r.data.map(x => x.action));
 /* 上傳檔案到 Storage（不建立版本）；回傳位置與錯誤 */
@@ -64,7 +66,7 @@ beforeAll(async () => {
   A = await newCase(fam);
   D = await docsOf(A);
   /* 指派承辦護理師（分配紀錄；觸發器同步 cases.nurse_id） */
-  const r = await service().from('case_assignments').insert({ case_id: A, nurse_id: ID.nurse, by: ID.staff, at: new Date().toISOString() }); if (r.error) throw r.error;
+  const r = await service().from('audit_logs').insert(assignRow({ case_id: A, nurse_id: ID.nurse, by: ID.staff, at: new Date().toISOString() })); if (r.error) throw r.error;
 }, 60000);
 afterAll(async () => {
   const svc = service();
@@ -168,7 +170,8 @@ describe('要求補件、一般提醒、補件關閉', () => {
     const r = await staff.rpc('request_documents', { p_case: A, p_docs: [D.idcopy, D.labs], p_other: '疫苗接種紀錄', p_other_medical: true, p_reason: '影本不清楚', p_note: '請拍清楚一點' });
     expect(r.error).toBeNull(); expect(r.data.requests).toHaveLength(3);
     expect(await status(D.idcopy)).toBe('需補件');
-    const ret = (await service().from('document_returns').select('*').eq('document_id', D.idcopy)).data;
+    const ret = (await service().from('document_events').select('*').eq('document_id', D.idcopy).eq('kind', '退回')).data   // 2026/12/18
+      .map(x => ({ version_v: x.version_v, reason: x.detail.reason, note_for_family: x.note }));
     expect(ret).toHaveLength(1); expect(ret[0]).toMatchObject({ version_v: 1, reason: '影本不清楚', note_for_family: '請拍清楚一點' });
     const labs = (await service().from('documents').select('need, cond_met').eq('id', D.labs).single()).data;
     expect(labs.need).toBe('必備');
@@ -188,7 +191,7 @@ describe('要求補件、一般提醒、補件關閉', () => {
     const before = (await reqs(D.meds)).length;
     expect((await staff.rpc('remind_document', { p_doc: D.meds })).error).toBeNull();
     expect((await staff.rpc('remind_document', { p_doc: D.meds })).error).toBeNull();
-    expect((await service().from('document_reminders').select('id').eq('document_id', D.meds)).data).toHaveLength(2);
+    expect((await service().from('document_events').select('id').eq('document_id', D.meds).eq('kind', '提醒')).data).toHaveLength(2);
     expect((await reqs(D.meds)).length).toBe(before);
     expect((await notices(A)).slice(-1)[0]).toMatch(/^提醒：請在 \d+\/\d+ 前上傳「目前用藥清單或處方資料」。有困難請來電/);
     expect((await staff.rpc('remind_document', { p_doc: D.nhi })).error?.message).toMatch(/不需要再提醒/);

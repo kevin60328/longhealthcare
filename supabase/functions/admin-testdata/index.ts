@@ -2,7 +2,7 @@
  *
  * 建立或恢復固定編號的虛構測試案件 T-A～T-D（原型 v18 的 4 筆測試案件），方便直接從各畫面開始人工審核。
  * 建立邏輯與 npm run db:seed-cases 相同（_shared/test-cases-core.js，副本由 functions:sync 從 scripts/test-cases-core.mjs 複製）。
- * 只在測試環境：資料庫 system_env.is_test 為「否」時一律拒絕（正式專案不會出現這個功能）。不建立帳號、不寫入密碼。
+ * 只在測試環境：資料庫 org_settings.is_test（2026/12/18 前是 system_env）為「否」時一律拒絕（正式專案不會出現這個功能）。不建立帳號、不寫入密碼。
  *
  * 呼叫：supabase.functions.invoke('admin-testdata', { body })
  *   { action: 'status' }                  目前 4 筆測試案件是否存在與案件階段

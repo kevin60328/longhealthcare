@@ -719,7 +719,7 @@ async function reviewDone(ctx){
   const missPart = RF.filter(f => f.partNeed === '必備' && /未包含/.test(String(f.val)));
   if (missPart.length) return toast(`必備的檢查項目未包含：${missPart.map(f => f.label).join('、')}。請按「文件有問題，退回請申請人補件」，或請行政調整要求。`);
   const fields = {}; RF.forEach(f => { fields[f.k] = fActive(RF, f) ? f.val : ''; });
-  const labs = {}; RF.filter(f => f.type === 'labs' && fActive(RF, f)).forEach(f => { labs[f.k] = parseLabRows(f.val).rows; });
+  /* 2026/12/19（migration 000055）：檢驗值只存在 medical_facts（fields 的文字），不再另外存一份 JSON */
   const at = stamp();
   const review = RF.map(f => { if (!fActive(RF, f)) return { k: f.k, label: f.label, before: '', raw: '', after: '', auto: false, changed: false,
       edited: false, src: '依條件不適用', state: '不適用', fhir: fhirOf(f.k), by: ME.id, at };
@@ -732,7 +732,7 @@ async function reviewDone(ctx){
   review.forEach(x => { if (dxF && x.k === dxF.k){ x.raw = dxF.raw || ''; x.rows = clone(dxF.rows || []); } });
   const src = overallSrc(RF);
   const btn = main.querySelector('[data-act="review-done"]'); if (btn) btn.disabled = true;
-  const { data, error } = await api.completeReview({ p_doc: it.dbId, p_v: S.v, p_fields: fields, p_review: review, p_review_src: src, p_labs: labs,
+  const { data, error } = await api.completeReview({ p_doc: it.dbId, p_v: S.v, p_fields: fields, p_review: review, p_review_src: src,
     p_dx: dxF ? { raw: dxF.raw || '', absent: !!dxF.absent, rows: clone(dxF.rows || []) } : null });
   /* 正式核對結果寫入失敗：不顯示完成、不跳頁；輸入與確認狀態都保留 */
   if (error){ if (btn) btn.disabled = false; return toast(`完成核對失敗：${errText(error)}。您的輸入與確認狀態都保留，可以再按一次「完成核對」。`); }

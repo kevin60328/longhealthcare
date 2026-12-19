@@ -32,13 +32,4 @@ insert into public.doc_catalog (key, cat, name, fam_name, need, cond, stage, val
 ('deposit', 'F', '保證金繳納紀錄／收據', '保證金繳納紀錄／收據', '選填', '', '入住前', null, false, true, false, '有約定保證金時的繳納紀錄或收據。', '只在有約定且實際繳納時由機構登錄。', 23)
 on conflict (key) do nothing;
 
-insert into public.doc_catalog_parts (catalog_key, k, name, need, sort) values
-('exam', 'cbc', '血液常規（CBC＋DC）', '必備', 0),
-('exam', 'liver', '肝功能', '必備', 1),
-('exam', 'kidney', '腎功能', '必備', 2),
-('exam', 'glu', '血糖', '必備', 3),
-('exam', 'lyte', '電解質', '必備', 4),
-('exam', 'urine', '尿液常規', '必備', 5),
-('exam', 'infect', '傳染病相關篩檢（依機構要求）', '條件式必備', 6),
-('exam', 'other', '其他指定項目（例如心電圖）', '選填', 7)
-on conflict (catalog_key, k) do nothing;
+update public.doc_catalog set parts = '[{"k":"cbc","name":"血液常規（CBC＋DC）","need":"必備","sort":0},{"k":"liver","name":"肝功能","need":"必備","sort":1},{"k":"kidney","name":"腎功能","need":"必備","sort":2},{"k":"glu","name":"血糖","need":"必備","sort":3},{"k":"lyte","name":"電解質","need":"必備","sort":4},{"k":"urine","name":"尿液常規","need":"必備","sort":5},{"k":"infect","name":"傳染病相關篩檢（依機構要求）","need":"條件式必備","sort":6},{"k":"other","name":"其他指定項目（例如心電圖）","need":"選填","sort":7}]'::jsonb where key = 'exam' and parts = '[]'::jsonb;

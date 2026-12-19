@@ -1,13 +1,13 @@
 /* 階段 1：資料隔離（HANDOFF 8.3）。以每種角色的 JWT 直接查詢，不經過畫面。
  * 預期結果用 service role（不受 RLS 限制）查出「這個人應該看到哪些案件」再比對，所以新增測試案件（npm run db:seed-cases）也不用改這裡。 */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { as, anon, service } from './helpers.js';
+import { as, anon, service, assignRow } from './helpers.js';
 
 const nos = async (c, table = 'cases') => { const { data, error } = await c.from(table).select('no'); expect(error).toBeNull(); return data.map(r => r.no).sort(); };
 /* 筆數用 count 查詢（不讀出資料列，也不受每次最多回傳 1000 列的限制） */
 const count = async (c, table) => { const { count: n, error } = await c.from(table).select('id', { count: 'exact', head: true }); expect(error).toBeNull(); return n; };
 
-/* 建立暫時案件（測完呼叫 remove() 刪除，案件相關資料一併刪除）。nurse：指定承辦護理師（透過分配紀錄） */
+/* 建立暫時案件（測完呼叫 remove() 刪除；有分配紀錄的案件因操作紀錄不能刪而刪不掉，改由測試結束時的 purge_test_data 清掉 TMP- 案件，2026/12/18 000050）。nurse：指定承辦護理師（透過分配紀錄） */
 let tmpN = 0;
 async function tempCase({ docs = [], nurse = null, family = 'family3' } = {}){
   const svc = service(), no = `TMP-${Date.now()}-${++tmpN}`;
@@ -19,7 +19,7 @@ async function tempCase({ docs = [], nurse = null, family = 'family3' } = {}){
     const { error } = await svc.from('documents').insert(cat.map(k => ({ case_id: c.id, key: k.key, catalog_key: k.key, cat: k.cat, name: k.name, fam_name: k.fam_name, stage: k.stage, need: k.need, medical: k.medical, sort: k.sort })));
     if (error) throw error;
   }
-  if (nurse){ const { error } = await svc.from('case_assignments').insert({ case_id: c.id, nurse_id: ID[nurse], by: ID.nurse, at: new Date().toISOString() }); if (error) throw error; }
+  if (nurse){ const { error } = await svc.from('audit_logs').insert(assignRow({ case_id: c.id, nurse_id: ID[nurse], by: ID.nurse, at: new Date().toISOString() })); if (error) throw error; }
   return { id: c.id, no, residentId: r.id, remove: async () => { await svc.from('cases').delete().eq('id', c.id); await svc.from('residents').delete().eq('id', r.id); } };
 }
 
@@ -185,17 +185,17 @@ describe('正規化後的資料關聯（資料庫強制）', () => {
     expect(error?.message).toMatch(/新案件不能直接指定/);
   });
   it('新增分配紀錄後，案件的承辦護理師自動同步為最新一筆', async () => {
-    await svc().from('case_assignments').insert({ case_id: tmp.id, nurse_id: ID.nurse, by: ID.nurse, at: new Date().toISOString() });
-    await svc().from('case_assignments').insert({ case_id: tmp.id, nurse_id: ID.nurse2, from_nurse_id: ID.nurse, by: ID.nurse, at: new Date().toISOString(), reason: '測試更換' });
+    await svc().from('audit_logs').insert(assignRow({ case_id: tmp.id, nurse_id: ID.nurse, by: ID.nurse, at: new Date().toISOString() }));
+    await svc().from('audit_logs').insert(assignRow({ case_id: tmp.id, nurse_id: ID.nurse2, from_nurse_id: ID.nurse, by: ID.nurse, at: new Date().toISOString(), reason: '測試更換' }));
     const { data } = await svc().from('cases').select('nurse_id').eq('id', tmp.id).single();
     expect(data.nurse_id).toBe(ID.nurse2);
   });
   it('分配給非護理人員會被擋下', async () => {
-    const { error } = await svc().from('case_assignments').insert({ case_id: tmp.id, nurse_id: ID.staff, by: ID.nurse, at: new Date().toISOString() });
+    const { error } = await svc().from('audit_logs').insert(assignRow({ case_id: tmp.id, nurse_id: ID.staff, by: ID.nurse, at: new Date().toISOString() }));
     expect(error?.message).toMatch(/必須是啟用中的護理人員/);
   });
   it('更換承辦人沒有填原因會被擋下', async () => {
-    const { error } = await svc().from('case_assignments').insert({ case_id: tmp.id, nurse_id: ID.nurse, from_nurse_id: ID.nurse2, by: ID.nurse, at: new Date().toISOString() });
+    const { error } = await svc().from('audit_logs').insert(assignRow({ case_id: tmp.id, nurse_id: ID.nurse, from_nurse_id: ID.nurse2, by: ID.nurse, at: new Date().toISOString() }));
     expect(error).not.toBeNull();
   });
   it('護理確認欄位必須指向存在的文件版本', async () => {
@@ -207,9 +207,11 @@ describe('正規化後的資料關聯（資料庫強制）', () => {
     const { error } = await svc().from('consents').insert({ case_id: tmp.id, ver: 1, signer_type: '監護人', signer_name: '王小明', signed_by: ID.family3, state: '待代理權核實', proof_document_id: '00000000-0000-0000-0000-000000000000' });
     expect(error?.code).toBe('23503');
   });
-  it('習慣卡初審必須對應存在的提交版本', async () => {
-    const { error } = await svc().from('habit_reviews').insert({ case_id: tmp.id, rev: 5, state: '審核完成', reviewed_by: ID.nurse });
-    expect(error?.code).toBe('23503');
+  /* 2026/12/18 審核紀錄附在提交上（habit_submissions.reviews），一定對應存在的提交；改測格式檢查 */
+  it('習慣卡審核紀錄的狀態不正確會被擋下', async () => {
+    const { error } = await svc().from('habit_submissions').insert({ case_id: tmp.id, rev: 5, n: 1, data: {}, submitted_by: ID.family3,
+      reviews: [{ state: '亂寫', reviewed_by: ID.nurse, reviewed_at: new Date().toISOString() }] });
+    expect(error?.code).toBe('23514');   // check_violation
   });
   /* 階段 6 起：行政「新增其他文件」可以選任何類別（原型 doc-add），所以個案新增的文件改以 key 前綴 custom_／extra_ 區分 */
   it('案件文件必須連到文件清單（個案新增的 custom_／extra_ 文件除外）；清單內的文件不能另存準備說明', async () => {
@@ -221,10 +223,10 @@ describe('正規化後的資料關聯（資料庫強制）', () => {
     expect(dup.error).not.toBeNull();
   });
   it('摘要卡只能開放給照顧服務員', async () => {
-    const { data: k } = await svc().from('care_cards').insert({ case_id: tmp.id, v: 1, status: '草稿' }).select('id').single();
-    const bad = await svc().from('care_card_caregivers').insert({ card_id: k.id, caregiver_id: ID.staff });
+    expect((await svc().from('care_cards').insert({ case_id: tmp.id, v: 1, status: '草稿' })).error).toBeNull();
+    const bad = await svc().from('care_card_caregivers').insert({ case_id: tmp.id, v: 1, caregiver_id: ID.staff });   // 2026/12/19 主鍵改為（案件, 版本）
     expect(bad.error?.message).toMatch(/只能開放給照顧服務員/);
-    const good = await svc().from('care_card_caregivers').insert({ card_id: k.id, caregiver_id: ID.care });
+    const good = await svc().from('care_card_caregivers').insert({ case_id: tmp.id, v: 1, caregiver_id: ID.care });
     expect(good.error).toBeNull();
   });
   it('Email 工作只能指向案件或補件其中之一', async () => {

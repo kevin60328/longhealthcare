@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument } from 'pdf-lib';
-import { login, service, env, futureDate } from '../helpers.js';
+import { login, service, env, futureDate, assignRow } from '../helpers.js';
 import { withCsp } from '../csp-lib.js';
 
 const PW = 'T-' + crypto.randomUUID(), IMG = 'reference/sample_docs/01_身分證影本_張秀英.png';
@@ -22,7 +22,7 @@ test('CSP：圖片與 PDF 原始檔預覽沒有被擋下', async ({ page }) => {
   ok(await staff.rpc('confirm_case', { p_case: cid, p_called: true, p_chart: '', p_admit: '2026-12-29' }));
   ok(await fam.rpc('sign_consent', { p_case: cid, p_signer: '本人', p_signer_name: 'CSP住民', p_agree: true, p_photo: false, p_emergency: false }));
   const pid = async m => (await service().from('profiles').select('id').eq('email', m).single()).data.id;
-  ok(await service().from('case_assignments').insert({ case_id: cid, nurse_id: await pid('nurse@example.com'), by: await pid('staff@example.com'), at: new Date().toISOString() }));
+  ok(await service().from('audit_logs').insert(assignRow({ case_id: cid, nurse_id: await pid('nurse@example.com'), by: await pid('staff@example.com'), at: new Date().toISOString() })));
   const doc = async k => (await service().from('documents').select('id').eq('case_id', cid).eq('key', k).single()).data.id;
   /* 圖片：身分證明 */
   const dId = await doc('idcopy'), p1 = `${cid}/idcopy/v1-${crypto.randomUUID()}.png`;
