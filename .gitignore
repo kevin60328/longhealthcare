@@ -12,3 +12,12 @@ visual-compare/
 /demo-shots/
 # 覆蓋率報告（npm run test:coverage）
 coverage/
+# 開發過程用的檔案：保留在開發者電腦，不放進交件的 GitHub 專案（2026/12/23 使用者決定）
+CLAUDE.md
+HANDOFF.md
+PROGRESS.md
+reference/tests/
+reference/client_plan_8_html.pdf
+tests/demo-shots/
+playwright.shots.config.js
+supabase/rollback/
